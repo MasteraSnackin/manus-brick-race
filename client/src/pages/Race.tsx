@@ -388,15 +388,21 @@ export default function RacePage() {
   }, [roomCode, player?.id, player?.name, phase]);
 
   useEffect(() => {
-    function onVisibilityChange() {
-      if (!document.hidden) return;
+    function pauseNow() {
       if (phase !== "racing" && phase !== "countdown") return;
       if (paused) return;
       pausedAtRef.current = performance.now();
       setPaused(true);
     }
+    function onVisibilityChange() {
+      if (document.hidden) pauseNow();
+    }
     document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("blur", pauseNow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("blur", pauseNow);
+    };
   }, [phase, paused]);
 
   const submitMutation = trpc.runs.submit.useMutation({
