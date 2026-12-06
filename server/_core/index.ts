@@ -5,10 +5,19 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
+import { seedDemoContent } from "../brick/seed";
 import { createContext } from "./context";
+import { getStore } from "../store";
 import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
+  try {
+    const store = await getStore();
+    await seedDemoContent(store);
+  } catch (error) {
+    // The app still boots without demo data; the UI shows a retryable error.
+    console.error("[startup] Could not seed demo content:", error);
+  }
   const app = express();
   const server = createServer(app);
   // Configure body parser with larger size limit for file uploads

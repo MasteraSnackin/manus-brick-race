@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"Manus Brick Race"},{"path":"/studio/:id","title":"Brick Studio"},{"path":"/race/:id","title":"Race"},{"path":"/j/:code","title":"Join a Brick Race"},{"path":"/room/:code","title":"Friends Leaderboard"}]}
