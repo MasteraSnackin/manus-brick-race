@@ -33,6 +33,20 @@ export const COMPLEXITY_MAX_STEPS: Record<BuildComplexity, number> = {
   detailed: 16,
 };
 
+/** Finished mosaic size, in studs, for each build pace. */
+export const COMPLEXITY_IMAGE_GRID: Record<BuildComplexity, number> = {
+  quick: 8,
+  standard: 10,
+  detailed: 12,
+};
+
+/** Palette budget for each build pace. */
+export const COMPLEXITY_IMAGE_COLORS: Record<BuildComplexity, number> = {
+  quick: 6,
+  standard: 7,
+  detailed: 8,
+};
+
 export function titleCase(value: string): string {
   return value
     .trim()
@@ -108,8 +122,11 @@ export function generateFromImage(
   requestedTitle?: string,
   options: { complexity?: BuildComplexity } = {}
 ): GeneratedSet {
-  const result = generateFromImageGrid(grid);
   const complexity = options.complexity ?? "standard";
+  const result = generateFromImageGrid(grid, {
+    targetSize: COMPLEXITY_IMAGE_GRID[complexity],
+    maxColors: COMPLEXITY_IMAGE_COLORS[complexity],
+  });
   const data = finalizeSet(result.bricks, {
     maxPerStep: COMPLEXITY_BATCH_TARGET[complexity],
     maxSteps: COMPLEXITY_MAX_STEPS[complexity],

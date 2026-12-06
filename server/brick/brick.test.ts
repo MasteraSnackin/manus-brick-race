@@ -14,6 +14,8 @@ import {
 } from "../../shared/brick";
 import { buildLeaderboard, validateRun } from "./scoring";
 import {
+  COMPLEXITY_IMAGE_COLORS,
+  COMPLEXITY_IMAGE_GRID,
   COMPLEXITY_MAX_STEPS,
   finalizeSet,
   generateFromImage,
@@ -206,6 +208,100 @@ describe("procedural generator", () => {
     expect(() => assertValidSetData(generated.data)).not.toThrow();
     expect(generated.title).toBe("Red Square");
     expect(generated.description.length).toBeGreaterThan(10);
+  });
+
+  it("adapts a 24×24 photo sample to the build pace", () => {
+    const grid = {
+      w: 24,
+      h: 24,
+      pixels: Array.from({ length: 24 * 24 }, (_, index) => {
+        const x = index % 24;
+        const y = Math.floor(index / 24);
+        if (x < 12 && y < 12) return "#d62828";
+        if (x >= 12 && y < 12) return "#2456d6";
+        if (x < 12) return "#f6c026";
+        return "#2a9d4a";
+      }),
+    };
+    for (const complexity of ["quick", "standard", "detailed"] as const) {
+      const generated = generateFromImage(grid, "test photo", { complexity });
+      expect(generated.data.grid.w).toBe(COMPLEXITY_IMAGE_GRID[complexity]);
+      expect(generated.data.grid.d).toBe(COMPLEXITY_IMAGE_GRID[complexity]);
+      expect(generated.data.parts.length).toBeLessThanOrEqual(
+        COMPLEXITY_IMAGE_COLORS[complexity]
+      );
+      expect(generated.data.steps.length).toBeLessThanOrEqual(
+        COMPLEXITY_MAX_STEPS[complexity]
+      );
+      expect(() => assertValidSetData(generated.data)).not.toThrow();
+    }
+  });
+
+  it("never upscales detail the browser did not sample", () => {
+    const grid = {
+      w: 8,
+      h: 8,
+      pixels: Array.from({ length: 64 }, () => "#2456d6"),
+    };
+    const result = generateFromImageGrid(grid, { targetSize: 12 });
+    expect(result.width).toBe(8);
+    expect(result.depth).toBe(8);
+  });
+
+  it("keeps flat graphics flat and folds a lone speckle into its neighbour", () => {
+    const pixels = Array.from({ length: 144 }, () => "#2456d6");
+    pixels[73] = "#f25f9c";
+    const result = generateFromImageGrid(
+      { w: 12, h: 12, pixels },
+      { targetSize: 12, maxColors: 8 }
+    );
+    expect(result.palette).toEqual(["blue"]);
+    expect(result.reliefCount).toBe(0);
+    expect(result.bricks.every((brick) => brick.color === "blue")).toBe(true);
+    expect(result.bricks.every((brick) => brick.z === 0)).toBe(true);
+  });
+
+  it("raises only the bright side of a high-contrast photo", () => {
+    const grid = {
+      w: 24,
+      h: 24,
+      pixels: Array.from({ length: 24 * 24 }, (_, index) => {
+        const x = index % 24;
+        return x < 12 ? "#7a4e2d" : "#f4f1e8";
+      }),
+    };
+    const result = generateFromImageGrid(grid, {
+      targetSize: 12,
+      maxColors: 6,
+    });
+    expect(result.reliefCount).toBeGreaterThan(0);
+    const raised = result.bricks.filter((brick) => brick.z > 0);
+    expect(raised.length).toBe(result.reliefCount);
+    expect(raised.every((brick) => brick.color === "white")).toBe(true);
+    expect(raised.every((brick) => brick.x >= 6)).toBe(true);
+  });
+
+  it("keeps a colour gradient readable instead of flattening it", () => {
+    const grid = {
+      w: 24,
+      h: 24,
+      pixels: Array.from({ length: 24 * 24 }, (_, index) => {
+        const x = index % 24;
+        const t = x / 23;
+        const r = Math.round(214 + (36 - 214) * t);
+        const g = Math.round(40 + (86 - 40) * t);
+        const b = Math.round(40 + (214 - 40) * t);
+        return `#${[r, g, b]
+          .map((value) => value.toString(16).padStart(2, "0"))
+          .join("")}`;
+      }),
+    };
+    const result = generateFromImageGrid(grid, {
+      targetSize: 12,
+      maxColors: 8,
+    });
+    expect(result.palette.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(result.bricks.map((brick) => brick.color)).size).toBeGreaterThanOrEqual(3);
   });
 });
 

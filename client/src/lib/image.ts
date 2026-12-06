@@ -5,7 +5,7 @@ export interface PreparedImage {
 }
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-export const GRID_SIZE = 8;
+export const GRID_SIZE = 24;
 
 function toHex(r: number, g: number, b: number): string {
   return `#${[r, g, b]
@@ -46,6 +46,8 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
     gridCanvas.height = GRID_SIZE;
     const gridCtx = gridCanvas.getContext("2d", { willReadFrequently: true });
     if (!gridCtx) throw new Error("Your browser blocked canvas processing.");
+    gridCtx.imageSmoothingEnabled = true;
+    gridCtx.imageSmoothingQuality = "high";
     drawCover(gridCtx, image, GRID_SIZE);
     const data = gridCtx.getImageData(0, 0, GRID_SIZE, GRID_SIZE).data;
     const pixels: string[] = [];

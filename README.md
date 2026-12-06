@@ -39,8 +39,8 @@ The app seeds three locked demo sets (Orbit Rocket, Sunny Cottage, Pocket Heart)
 
 ### Creator: Capture → Generate → Revise → Lock → Invite
 
-1. On the home page, pick **Upload a photo** (JPG, PNG or WebP, up to 8 MB) or **Type a prompt** (for example “a red rocket with blue fins”). Choose a **Build pace** — Quick (6–8 steps), Standard (6–12) or Detailed (up to 16) — then add an optional title and your builder name.
-2. **Generate** creates a brick set: a 3D preview, an ordered step list, a parts list by colour, and a baseplate. Photos become an 8×8 stud mosaic; prompts match one of twelve voxel templates.
+1. On the home page, pick **Upload a photo** (JPG, PNG or WebP, up to 8 MB) or **Type a prompt** (for example “a red rocket with blue fins”). Choose a **Build pace** — Quick (8×8 photo, 6–8 steps), Standard (10×10, 6–12) or Detailed (12×12, up to 16) — then add an optional title and your builder name.
+2. **Generate** creates a brick set: a 3D preview, an ordered step list, a parts list by colour, and a baseplate. Photos are sampled at 24×24, area-averaged down to an adaptive 8×8, 10×10 or 12×12 stud mosaic, matched to the closest brick colours in CIE Lab space, and given a selective bas-relief only where the photo has bright contrast. Prompts match one of twelve voxel templates.
 3. The studio shows the build with a step scrubber, step cards and the parts list. Use the chat panel to revise it: try “more red”, “make it taller”, “simpler”, “more detail”, “mirror it”, “add a base”, “rainbow”, or “make it blue”. Every revision returns a reply and updates the 3D view live.
 4. **Lock build** freezes the design so every racer assembles the same set. Locked sets cannot be revised.
 5. **Create invite room** on a locked set generates a six-character room code and an invite link (`/j/<CODE>`). Share either one. The creator key card can reopen the studio in another browser; keep it private.
@@ -92,7 +92,7 @@ Times are client-reported and only shape-validated. The auth and anti-cheat laye
 - `runs.best` normally reads the caller's own run; reading a friend's ghost requires a room code and verifies that the target is a member of that room.
 - The app sends `noindex` and a `Disallow: /` robots file. Invite codes are not listed anywhere.
 
-**Uploads are reduced, not stored.** The original photo never leaves the browser. The client downsamples it to an 8×8 colour grid plus a 360 px JPEG thumbnail; only those are sent to the server. There is no image file storage bucket or public asset URL for user uploads.
+**Uploads are reduced, not stored.** The original photo never leaves the browser. The client downsamples it to a 24×24 colour grid plus a 360 px JPEG thumbnail; only those are sent to the server. The server area-averages that sample to the mosaic size chosen by build pace. There is no image file storage bucket or public asset URL for user uploads.
 
 **Creator tokens.** Each set gets a random 32-character creator token. The server stores only its SHA-256 hash and returns the raw token once to the creator's browser, where it lives in `localStorage` (key `brickrace.owners.v1`). Losing the browser or clearing storage loses editing access unless the creator copied the key from the studio's creator-key card or exported a **Your builds** key backup. The backup contains raw bearer keys and is intentionally private. This is an auth stub, not production account security.
 
@@ -102,7 +102,7 @@ Times are client-reported and only shape-validated. The auth and anti-cheat laye
 
 This is a complete, playable loop, not a production platform.
 
-- **AI generation** — no AI keys are used. `server/brick/build.ts` is a deterministic procedural brickifier: prompt keywords select one of twelve voxel templates, and image grids are quantised to a stud mosaic with a bas-relief highlight layer. Replace these two functions with a real model adapter that returns `BrickSetData`; the rest of the pipeline stays the same.
+- **AI generation** — no AI keys are used. `server/brick/build.ts` is a deterministic procedural brickifier: prompt keywords select one of twelve voxel templates, and image grids pass through an area downsampler, an edge-preserving cleanup, CIE Lab palette matching with orphan-speckle removal, and a selective bas-relief highlight layer. Replace these two functions with a real model adapter that returns `BrickSetData`; the rest of the pipeline stays the same.
 - **Chat revision** — `server/brick/revision.ts` is a deterministic keyword engine, not an LLM. It handles colours, height, size, simplify/detail, symmetry, base changes and brightness, then falls back to a palette swap.
 - **Auth** — player identity is a random local ID plus a display name in `localStorage`. There are no passwords, OAuth accounts, or server sessions for players. Creator tokens and room codes are bearer secrets.
 - **Score integrity** — finish times and step events are client-reported. The server validates shape and ordering but cannot prove a human played fairly.
@@ -128,7 +128,7 @@ drizzle/schema.ts          users, brick_sets, rooms, room_members, runs
 shared/brick.ts            palette, BrickSetData schema, step builder, stars, tray options
 ```
 
-Data flow: the client sends either a prompt or an 8×8 hex grid. The server generates `BrickSetData` (bricks, steps, parts, grid, baseplate), validates it with `assertValidSetData`, and stores it as JSON alongside the set metadata. Races are scored from `RunEvent[]` (`step`, `t`, `misses`) and stored with the final time, stars and mode.
+Data flow: the client sends either a prompt or a 24×24 hex grid. The server generates `BrickSetData` (bricks, steps, parts, grid, baseplate), validates it with `assertValidSetData`, and stores it as JSON alongside the set metadata. Races are scored from `RunEvent[]` (`step`, `t`, `misses`) and stored with the final time, stars and mode.
 
 Extension points for follow-up work:
 
@@ -143,7 +143,7 @@ Extension points for follow-up work:
 
 ## Tests
 
-`pnpm test` covers the documented star thresholds, clean-step counting, run validation, leaderboard ordering and tiebreaks, brick-set schema checks, deterministic generation, quick/standard/detailed step budgets, image mosaic generation, revision behaviours (recolour, taller, mirror, simplify, fallback), creator-key backup parsing/merging, and the brand-filter stub. `pnpm check` and `pnpm build` are the type and production build gates.
+`pnpm test` covers the documented star thresholds, clean-step counting, run validation, leaderboard ordering and tiebreaks, brick-set schema checks, deterministic generation, quick/standard/detailed step budgets, adaptive 24×24 image mosaics (pace sizing, perceptual palette, speckle cleanup and selective relief), revision behaviours (recolour, taller, mirror, simplify, fallback), creator-key backup parsing/merging, and the brand-filter stub. `pnpm check` and `pnpm build` are the type and production build gates.
 
 ## Licence and attribution
 

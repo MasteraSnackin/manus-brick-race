@@ -224,12 +224,12 @@ const eventSchema = z.object({
 
 const imageGridSchema = z
   .object({
-    w: z.number().int().min(3).max(12),
-    h: z.number().int().min(3).max(12),
+    w: z.number().int().min(3).max(24),
+    h: z.number().int().min(3).max(24),
     pixels: z
       .array(z.string().regex(/^#[0-9a-fA-F]{6}$/))
       .min(9)
-      .max(144),
+      .max(576),
   })
   .refine((grid) => grid.pixels.length === grid.w * grid.h, {
     message: "Image grid is incomplete.",

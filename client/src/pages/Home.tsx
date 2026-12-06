@@ -431,9 +431,9 @@ function CreatorCard() {
           <p className="label-kicker">Build pace</p>
           <div className="mt-1.5 grid grid-cols-3 gap-2" role="group" aria-label="Build pace">
             {[
-              { value: "quick", label: "Quick", hint: "6–8 steps" },
-              { value: "standard", label: "Standard", hint: "6–12 steps" },
-              { value: "detailed", label: "Detailed", hint: "up to 16" },
+              { value: "quick", label: "Quick", hint: "8×8 · 6–8 steps" },
+              { value: "standard", label: "Standard", hint: "10×10 · up to 12" },
+              { value: "detailed", label: "Detailed", hint: "12×12 · up to 16" },
             ].map((option) => (
               <button
                 key={option.value}
@@ -451,6 +451,10 @@ function CreatorCard() {
               </button>
             ))}
           </div>
+          <p className="mt-1.5 text-[11px] text-muted-ink">
+            Photos get a larger, more detailed mosaic at a slower pace; prompts
+            keep the same step budgets.
+          </p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -540,7 +544,7 @@ function CreatorSection() {
           </p>
           <ul className="mt-6 space-y-3 text-sm">
             {[
-              ["Photo → 8×8 stud mosaic", "Bright pixels rise a layer, so the picture reads as a sculpture."],
+              ["Photo → adaptive 8–12 stud mosaic", "Sampled at 24×24, eye-matched to the closest brick colours, with a selective raised relief."],
               ["Prompt → 12-model library", "Rocket, house, tree, heart, duck, robot, castle, flower, car, trophy, cat, mountain."],
               ["Chat revisions", "Recolour, stretch, simplify, mirror or add a base — then lock."],
             ].map(([heading, body]) => (
