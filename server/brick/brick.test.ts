@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   assertValidSetData,
+  BRICK_COLOR_KEYS,
   brickId,
   BrickSetData,
+  colorSymbol,
   liveStars,
   starsFor,
   starsFromCleanRatio,
@@ -29,6 +31,14 @@ function cleanEvents(steps: number, base = 1000): RunEvent[] {
     misses: 0,
   }));
 }
+
+describe("palette accessibility", () => {
+  it("gives every brick colour a unique non-empty symbol", () => {
+    const symbols = BRICK_COLOR_KEYS.map(colorSymbol);
+    expect(symbols.every((symbol) => symbol.trim().length > 0)).toBe(true);
+    expect(new Set(symbols).size).toBe(symbols.length);
+  });
+});
 
 describe("scoring", () => {
   it("maps clean ratios to stars at the documented thresholds", () => {

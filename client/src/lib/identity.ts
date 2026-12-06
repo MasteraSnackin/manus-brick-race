@@ -8,6 +8,12 @@
  * three concepts: playerId, playerName, and a per-set creator credential.
  */
 
+import {
+  createCreatorKeyBackup,
+  mergeCreatorKeys,
+  parseCreatorKeyBackup,
+} from "./keyVault";
+
 export interface PlayerIdentity {
   id: string;
   name: string;
@@ -104,6 +110,17 @@ export function listOwnedSets(): Array<{ id: string; token: string }> {
     id,
     token,
   }));
+}
+
+export function exportCreatorKeys(): string {
+  return createCreatorKeyBackup(listOwnedSets());
+}
+
+export function importCreatorKeys(raw: string): { imported: number; skipped: number } {
+  const parsed = parseCreatorKeyBackup(raw);
+  const merged = mergeCreatorKeys(read<OwnerMap>(OWNERS_KEY, {}), parsed.entries);
+  write(OWNERS_KEY, merged.owners);
+  return { imported: merged.imported, skipped: merged.skipped + parsed.skipped };
 }
 
 export function hasSeenHelp(): boolean {

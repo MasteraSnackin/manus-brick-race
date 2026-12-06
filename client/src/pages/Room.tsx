@@ -11,6 +11,7 @@ import {
   Loader2,
   Lock,
   Medal,
+  Radio,
   RefreshCw,
   Trophy,
   Users,
@@ -83,13 +84,14 @@ export default function RoomPage() {
   const params = useParams<{ code: string }>();
   const code = (params.code ?? "").toUpperCase();
   const [copied, setCopied] = useState(false);
+  const [live, setLive] = useState(false);
 
   const roomQuery = trpc.rooms.get.useQuery(
     { code },
     {
       enabled: code.length >= 3,
       retry: false,
-      refetchInterval: 5000,
+      refetchInterval: live ? 15_000 : 5_000,
       refetchOnWindowFocus: true,
     }
   );
@@ -99,6 +101,30 @@ export default function RoomPage() {
   const heartbeat = trpc.rooms.heartbeat.useMutation();
   const remix = trpc.sets.remix.useMutation();
   const [, navigate] = useLocation();
+  const refetchRoom = roomQuery.refetch;
+
+  useEffect(() => {
+    if (!room?.code) return;
+    setLive(false);
+    const source = new EventSource(
+      `/api/rooms/${encodeURIComponent(room.code)}/events`
+    );
+    const onReady = () => {
+      setLive(true);
+      void refetchRoom();
+    };
+    const onRoom = () => {
+      void refetchRoom();
+    };
+    source.addEventListener("ready", onReady);
+    source.addEventListener("room", onRoom);
+    source.onerror = () => setLive(false);
+    return () => {
+      source.removeEventListener("ready", onReady);
+      source.removeEventListener("room", onRoom);
+      source.close();
+    };
+  }, [room?.code, refetchRoom]);
 
   useEffect(() => {
     if (!room || !player) return;
@@ -220,6 +246,15 @@ export default function RoomPage() {
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-grass/20 px-3 py-1 font-mono text-[11px] font-semibold">
               <Lock className="h-3 w-3" /> PRIVATE
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border-2 border-ink px-3 py-1 font-mono text-[11px] font-semibold ${
+                live ? "bg-cobalt/15" : "bg-cream text-muted-ink"
+              }`}
+              title={live ? "Live room updates connected" : "Falling back to periodic refresh"}
+            >
+              <Radio className={`h-3 w-3 ${live ? "text-grass" : ""}`} />
+              {live ? "LIVE" : "POLLING"}
             </span>
           </div>
         </div>

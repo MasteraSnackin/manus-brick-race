@@ -6,6 +6,8 @@ import {
   Camera,
   Check,
   Clock,
+  Download,
+  FileJson,
   ImagePlus,
   KeyRound,
   Layers,
@@ -13,6 +15,7 @@ import {
   Lock,
   Play,
   RefreshCw,
+  Search,
   Sparkles,
   Star,
   Trophy,
@@ -27,13 +30,16 @@ import { BrickIcon, BrickStack, ColorDots } from "@/components/BrickIcon";
 import { HowToPlay } from "@/components/HowToPlay";
 import { trpc } from "@/lib/trpc";
 import {
+  exportCreatorKeys,
   getCreatorName,
   hasSeenHelp,
+  importCreatorKeys,
   listOwnedSets,
   markHelpSeen,
   rememberOwnerToken,
   setCreatorName,
 } from "@/lib/identity";
+import { creatorKeyBackupFilename } from "@/lib/keyVault";
 import { prepareImage, PreparedImage } from "@/lib/image";
 import { formatTime } from "@shared/brick";
 
@@ -562,11 +568,55 @@ function CreatorSection() {
 }
 
 function YourBuilds() {
-  const owned = useMemo(() => listOwnedSets(), []);
+  const [owned, setOwned] = useState(() => listOwnedSets());
+  const [search, setSearch] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const mine = trpc.sets.listMine.useQuery(
     { items: owned },
     { enabled: owned.length > 0, refetchOnWindowFocus: false }
   );
+  const builds = mine.data ?? [];
+  const visibleBuilds = builds.filter((set) => {
+    const query = search.trim().toLowerCase();
+    if (!query) return true;
+    return `${set.title} ${set.status}`.toLowerCase().includes(query);
+  });
+
+  function downloadBackup() {
+    if (owned.length === 0) return;
+    const blob = new Blob([exportCreatorKeys()], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = creatorKeyBackupFilename();
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast.success("Creator keys downloaded — keep this file private.");
+  }
+
+  async function importBackup(file: File) {
+    try {
+      const result = importCreatorKeys(await file.text());
+      setOwned(listOwnedSets());
+      if (result.imported === 0) {
+        toast.success(
+          `No new keys found${result.skipped ? ` — ${result.skipped} duplicate or invalid entries skipped` : ""}.`
+        );
+      } else {
+        toast.success(
+          `Imported ${result.imported} creator ${result.imported === 1 ? "key" : "keys"}${
+            result.skipped ? ` · ${result.skipped} skipped` : ""
+          }.`
+        );
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't import that key file.");
+    }
+  }
 
   return (
     <section className="border-y-2 border-ink/10 bg-paper-deep/40 py-12">
@@ -578,10 +628,61 @@ function YourBuilds() {
               Your builds
             </h2>
           </div>
-          <p className="text-sm text-muted-ink">
-            Saved on this browser · {owned.length} {owned.length === 1 ? "build" : "builds"}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-muted-ink">
+              Saved on this browser · {owned.length} {owned.length === 1 ? "build" : "builds"}
+            </p>
+            <button
+              type="button"
+              onClick={downloadBackup}
+              disabled={owned.length === 0}
+              className="btn-brick btn-brick--ghost btn-brick--sm disabled:opacity-45"
+              title="Download a private backup of your creator keys"
+            >
+              <Download className="h-3.5 w-3.5" /> Export keys
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-brick btn-brick--ghost btn-brick--sm"
+              title="Import creator keys from a backup file"
+            >
+              <FileJson className="h-3.5 w-3.5" /> Import keys
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              aria-label="Choose a creator-key backup file"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void importBackup(file);
+                event.target.value = "";
+              }}
+            />
+          </div>
         </div>
+
+        {owned.length > 0 ? (
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <label className="relative min-w-[220px] max-w-sm flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-ink" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search your builds"
+                aria-label="Search your builds"
+                className="brick-input w-full py-2 pl-9 pr-3 text-sm"
+              />
+            </label>
+            <p className="text-xs text-muted-ink">
+              <KeyRound className="mr-1 inline h-3.5 w-3.5" /> Export a private key backup before
+              clearing browser data or switching devices.
+            </p>
+          </div>
+        ) : null}
 
         {owned.length === 0 ? (
           <div className="mt-6 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ink/20 bg-cream/60 px-6 py-10 text-center">
@@ -606,9 +707,13 @@ function YourBuilds() {
             The saved keys on this browser don’t match any live build. They may
             have been created in another profile.
           </p>
+        ) : visibleBuilds.length === 0 ? (
+          <p className="mt-6 rounded-xl border-2 border-ink/10 bg-cream px-4 py-3 text-sm text-muted-ink">
+            No builds match “{search.trim()}”. Try a different title.
+          </p>
         ) : (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {mine.data?.map((set) => (
+            {visibleBuilds.map((set) => (
               <div key={set.id} className="panel flex flex-col overflow-hidden">
                 <div className="stage-glow relative flex h-32 items-center justify-center border-b-2 border-ink/10">
                   {set.thumbnail ? (

@@ -44,6 +44,7 @@ import {
   accuracyPct,
   colorHex,
   colorLabel,
+  colorSymbol,
   formatClock,
   formatTime,
   liveStars as computeLiveStars,
@@ -608,6 +609,7 @@ export default function RacePage() {
         steps: steps.length,
         pieces: stats.pieces,
         roomCode,
+        inviteUrl: roomCode ? `${window.location.origin}/j/${roomCode}` : null,
         journey: isJourney,
         ghostTimeMs: ghost && ghostEnabled ? ghost.timeMs : null,
       });
@@ -691,6 +693,21 @@ export default function RacePage() {
     <div className="min-h-screen bg-paper pb-10">
       <Header />
       <main className="mx-auto max-w-6xl px-4 py-5 sm:py-7">
+        <div className="sr-only" role="status" aria-live="polite">
+          {phase === "racing" && step
+            ? `Step ${stepIndex + 1} of ${steps.length}. Choose ${colorLabel(step.color)} and place ${
+                step.brickIds.length
+              } ${step.brickIds.length === 1 ? "brick" : "bricks"}. ${
+                misses
+              } ${misses === 1 ? "miss" : "misses"}.`
+            : phase === "countdown"
+              ? `Race starts in ${countdown}.`
+              : phase === "finished"
+                ? `Finished. ${finishedStars} ${finishedStars === 1 ? "star" : "stars"}, ${misses} ${
+                    misses === 1 ? "miss" : "misses"
+                  }.`
+                : ""}
+        </div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <Link
             href={backHref}
@@ -1076,8 +1093,8 @@ export default function RacePage() {
               <div className="panel p-6 text-center">
                 <p className="font-display text-2xl font-semibold">Bricks at the ready</p>
                 <p className="mt-2 text-sm text-muted-ink">
-                  Your first part is a {step ? colorLabel(step.color).toLowerCase() : "mystery"} 1×1.
-                  The tray appears when the countdown ends.
+                  Your first part is a {step ? colorLabel(step.color).toLowerCase() : "mystery"} 1×1
+                  {step ? ` ${colorSymbol(step.color)}` : ""}. The tray appears when the countdown ends.
                 </p>
               </div>
             ) : null}
@@ -1131,7 +1148,7 @@ export default function RacePage() {
                   </div>
                   <p className="mt-2 font-mono text-[11px] text-muted-ink">
                     STEP {stepIndex + 1} OF {steps.length} · {step.brickIds.length} ×{" "}
-                    {colorLabel(step.color).toLowerCase()}
+                    {colorSymbol(step.color)} {colorLabel(step.color).toLowerCase()}
                   </p>
                 </div>
 
@@ -1143,7 +1160,7 @@ export default function RacePage() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-muted-ink">
-                    Which colour matches step {stepIndex + 1}? Tap the card.
+                    Which colour matches step {stepIndex + 1}? Tap the card. Symbols work too.
                   </p>
 
                   <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -1164,6 +1181,9 @@ export default function RacePage() {
                           <BrickIcon color={color} variant="1x1" className="h-10 w-10 shrink-0" />
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-semibold capitalize">
+                              <span aria-hidden="true" className="mr-1.5 inline-block w-4 text-center">
+                                {colorSymbol(color)}
+                              </span>
                               {colorLabel(color)}
                             </span>
                             <span className="block font-mono text-[10px] uppercase tracking-wide text-muted-ink">

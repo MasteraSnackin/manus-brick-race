@@ -8,6 +8,7 @@ import { appRouter } from "../routers";
 import { seedDemoContent } from "../brick/seed";
 import { createContext } from "./context";
 import { getStore } from "../store";
+import { subscribeRoom } from "../roomEvents";
 import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
@@ -26,6 +27,34 @@ async function startServer() {
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+  app.get("/api/rooms/:code/events", (req, res) => {
+    const code = String(req.params.code ?? "").trim().toUpperCase();
+    if (!/^[A-Z2-9]{3,12}$/.test(code)) {
+      res.status(400).json({ error: "Invalid room code" });
+      return;
+    }
+    res.status(200);
+    res.set({
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders();
+    res.write(`retry: 5000\nevent: ready\ndata: ${JSON.stringify({ code })}\n\n`);
+    const unsubscribe = subscribeRoom(code, res);
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(": keep-alive\n\n");
+      } catch {
+        // The close handler below removes the client.
+      }
+    }, 20_000);
+    req.on("close", () => {
+      clearInterval(keepAlive);
+      unsubscribe();
+    });
   });
   registerOAuthRoutes(app);
   // tRPC API

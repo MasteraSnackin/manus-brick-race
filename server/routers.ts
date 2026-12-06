@@ -21,6 +21,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { getStore, RoomRow, RunRow, SetRow } from "./store";
+import { broadcastRoom } from "./roomEvents";
 
 function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -551,6 +552,7 @@ export const appRouter = router({
         await store.createRoom(room);
         await store.upsertMember(room.id, input.playerId, input.playerName);
         const members = await store.getMembers(room.id);
+        broadcastRoom(room.code);
         return roomDto(room, set, members, []);
       }),
 
@@ -600,12 +602,16 @@ export const appRouter = router({
           entries = new Map();
           roomPresence.set(room.code, entries);
         }
+        const previous = entries.get(input.playerId);
         entries.set(input.playerId, {
           playerId: input.playerId,
           name: input.playerName,
           status: input.status,
           lastSeen: Date.now(),
         });
+        if (!previous || previous.status !== input.status || previous.name !== input.playerName) {
+          broadcastRoom(room.code);
+        }
         return { ok: true as const, activePlayers: activePresence(room.code) };
       }),
 
@@ -627,6 +633,7 @@ export const appRouter = router({
           });
         }
         await store.upsertMember(room.id, input.playerId, input.playerName);
+        broadcastRoom(room.code);
         const [set, members, runs] = await Promise.all([
           store.getSet(room.setId),
           store.getMembers(room.id),
@@ -730,6 +737,7 @@ export const appRouter = router({
           createdAt: new Date(),
         };
         await store.createRun(run);
+        if (room) broadcastRoom(room.code);
 
         const allRuns = room
           ? await store.getRunsByRoom(room.id)

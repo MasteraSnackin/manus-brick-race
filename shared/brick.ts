@@ -7,21 +7,21 @@
  */
 
 export const BRICK_PALETTE = {
-  red: { hex: "#D62828", label: "Brick Red" },
-  orange: { hex: "#F77F00", label: "Tangerine" },
-  yellow: { hex: "#F6C026", label: "Sunshine" },
-  lime: { hex: "#8AC926", label: "Lime" },
-  green: { hex: "#2A9D4A", label: "Grass Green" },
-  azure: { hex: "#00A6C8", label: "Azure" },
-  blue: { hex: "#2456D6", label: "Cobalt" },
-  purple: { hex: "#7B4BC9", label: "Grape" },
-  pink: { hex: "#F25F9C", label: "Bubblegum" },
-  white: { hex: "#F4F1E8", label: "Cloud White" },
-  tan: { hex: "#D9B98B", label: "Sand" },
-  brown: { hex: "#7A4E2D", label: "Chocolate" },
-  lightGray: { hex: "#A8ADB4", label: "Light Gray" },
-  darkGray: { hex: "#4E5560", label: "Dark Gray" },
-  black: { hex: "#22252B", label: "Ink Black" },
+  red: { hex: "#D62828", label: "Brick Red", symbol: "●" },
+  orange: { hex: "#F77F00", label: "Tangerine", symbol: "▲" },
+  yellow: { hex: "#F6C026", label: "Sunshine", symbol: "★" },
+  lime: { hex: "#8AC926", label: "Lime", symbol: "✚" },
+  green: { hex: "#2A9D4A", label: "Grass Green", symbol: "■" },
+  azure: { hex: "#00A6C8", label: "Azure", symbol: "◆" },
+  blue: { hex: "#2456D6", label: "Cobalt", symbol: "▼" },
+  purple: { hex: "#7B4BC9", label: "Grape", symbol: "✦" },
+  pink: { hex: "#F25F9C", label: "Bubblegum", symbol: "♥" },
+  white: { hex: "#F4F1E8", label: "Cloud White", symbol: "○" },
+  tan: { hex: "#D9B98B", label: "Sand", symbol: "▰" },
+  brown: { hex: "#7A4E2D", label: "Chocolate", symbol: "◒" },
+  lightGray: { hex: "#A8ADB4", label: "Light Gray", symbol: "◇" },
+  darkGray: { hex: "#4E5560", label: "Dark Gray", symbol: "◼" },
+  black: { hex: "#22252B", label: "Ink Black", symbol: "◈" },
 } as const;
 
 export type BrickColor = keyof typeof BRICK_PALETTE;
@@ -60,6 +60,10 @@ export function colorHex(color: BrickColor): string {
 
 export function colorLabel(color: BrickColor): string {
   return BRICK_PALETTE[color].label;
+}
+
+export function colorSymbol(color: BrickColor): string {
+  return BRICK_PALETTE[color].symbol;
 }
 
 export interface Brick {

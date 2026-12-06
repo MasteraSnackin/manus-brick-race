@@ -7,6 +7,7 @@ export interface ResultCardInput {
   steps: number;
   pieces: number;
   roomCode?: string;
+  inviteUrl?: string | null;
   journey: boolean;
   ghostTimeMs?: number | null;
 }
@@ -128,7 +129,7 @@ export function renderResultCard(input: ResultCardInput): HTMLCanvasElement {
 
   ctx.fillStyle = INK;
   ctx.font = '800 68px "DM Sans", system-ui, sans-serif';
-  const titleLines = wrapText(ctx, input.title, 820).slice(0, 2);
+  const titleLines = wrapText(ctx, input.title, input.inviteUrl ? 740 : 820).slice(0, 2);
   let titleY = 230;
   for (const line of titleLines) {
     ctx.fillText(line, 74, titleY);
@@ -210,7 +211,7 @@ export function renderResultCard(input: ResultCardInput): HTMLCanvasElement {
   ctx.fillStyle = INK;
   ctx.font = '700 26px "DM Sans", system-ui, sans-serif';
   const footer = input.roomCode
-    ? `ROOM ${input.roomCode} · RACE YOUR FRIENDS`
+    ? `ROOM ${input.roomCode} · ${input.inviteUrl ? "SCAN TO JOIN" : "RACE YOUR FRIENDS"}`
     : "A PRIVATE BUILD FOR FRIENDS";
   ctx.fillText(footer, 74, 1310);
   ctx.fillStyle = "#5B5B66";
@@ -222,12 +223,45 @@ export function renderResultCard(input: ResultCardInput): HTMLCanvasElement {
   return canvas;
 }
 
+async function drawInviteQr(canvas: HTMLCanvasElement, inviteUrl: string): Promise<void> {
+  const { toCanvas } = await import("qrcode");
+  const qrCanvas = document.createElement("canvas");
+  await toCanvas(qrCanvas, inviteUrl, {
+    errorCorrectionLevel: "M",
+    margin: 1,
+    width: 150,
+    color: { dark: INK, light: PAPER },
+  });
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(844, 58, 184, 210);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.roundRect(850, 64, 172, 172, 14);
+  ctx.stroke();
+  ctx.drawImage(qrCanvas, 861, 75, 150, 150);
+  ctx.fillStyle = INK;
+  ctx.font = '800 19px "DM Sans", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText("SCAN TO JOIN", 936, 256);
+  ctx.textAlign = "left";
+}
+
 function slugify(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "result";
 }
 
 export async function resultCardBlob(input: ResultCardInput): Promise<Blob> {
   const canvas = renderResultCard(input);
+  if (input.inviteUrl) {
+    try {
+      await drawInviteQr(canvas, input.inviteUrl);
+    } catch (error) {
+      console.warn("[resultCard] Could not draw invite QR", error);
+    }
+  }
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((value) => {
       if (value) resolve(value);
@@ -260,7 +294,12 @@ export async function shareResultCard(input: ResultCardInput): Promise<"shared" 
         input.misses === 1 ? "miss" : "misses"
       }.`;
   if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ title: "Manus Brick Race", text, files: [file] });
+    await navigator.share({
+      title: "Manus Brick Race",
+      text,
+      files: [file],
+      ...(input.inviteUrl ? { url: input.inviteUrl } : {}),
+    });
     return "shared";
   }
   saveBlob(blob, input.title);
