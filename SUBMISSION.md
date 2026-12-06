@@ -12,7 +12,7 @@
 
 **Who is it for? Who will play and benefit?** Friends and families, casual builders, game-night groups, classrooms and clubs, and game jam judges. Creators get a quick personalized build; players get a two-minute competition; hosts get a private room with a live leaderboard. No account or public posting is required.
 
-**Public GitHub repository:** https://github.com/your-team/manus-brick-race
+**Public GitHub repository:** https://github.com/MasteraSnackin/manus-brick-race
 
 **Playable deployment:** https://brickrace-ha6q5r6i.manus.space
 
