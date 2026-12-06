@@ -4,6 +4,10 @@ A friends-only, digital toy-brick building game. A creator turns a photo or a sh
 
 Manus Brick Race is an independent fan project. It is not affiliated with, sponsored by, or endorsed by the LEGO Group, and it does not claim any official licence. All builds are original digital voxel models.
 
+**Play it:** https://brickrace-ha6q5r6i.manus.space  
+**Demo video:** https://files.manuscdn.com/user_upload_by_module/session_file/310419663032168299/zqZiEAKAbUtkgWrz.mp4  
+**Submission package:** [SUBMISSION.md](SUBMISSION.md)
+
 ## Quick start
 
 Requirements: Node.js 20+, pnpm 9+ (npm works too).
