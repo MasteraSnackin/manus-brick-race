@@ -222,21 +222,47 @@ export function renderResultCard(input: ResultCardInput): HTMLCanvasElement {
   return canvas;
 }
 
-export async function downloadResultCard(input: ResultCardInput): Promise<void> {
+function slugify(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "result";
+}
+
+export async function resultCardBlob(input: ResultCardInput): Promise<Blob> {
   const canvas = renderResultCard(input);
-  const blob = await new Promise<Blob>((resolve, reject) => {
+  return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((value) => {
       if (value) resolve(value);
       else reject(new Error("Couldn't draw the result card."));
     }, "image/png");
   });
+}
+
+function saveBlob(blob: Blob, title: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  const slug = input.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   link.href = url;
-  link.download = `brick-race-${slug || "result"}.png`;
+  link.download = `brick-race-${slugify(title)}.png`;
   document.body.appendChild(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export async function downloadResultCard(input: ResultCardInput): Promise<void> {
+  saveBlob(await resultCardBlob(input), input.title);
+}
+
+export async function shareResultCard(input: ResultCardInput): Promise<"shared" | "downloaded"> {
+  const blob = await resultCardBlob(input);
+  const file = new File([blob], `brick-race-${slugify(input.title)}.png`, { type: "image/png" });
+  const text = input.journey
+    ? `${input.title}: journey complete with ${input.stars} stars.`
+    : `${input.title}: ${formatTime(input.timeMs)} with ${input.stars} stars and ${input.misses} ${
+        input.misses === 1 ? "miss" : "misses"
+      }.`;
+  if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ title: "Manus Brick Race", text, files: [file] });
+    return "shared";
+  }
+  saveBlob(blob, input.title);
+  return "downloaded";
 }

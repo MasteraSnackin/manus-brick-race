@@ -8,7 +8,7 @@ import { getDb } from "./db";
 import { DrizzleStore } from "./store-drizzle";
 import { MemoryStore } from "./store-memory";
 
-export type SetSourceType = "prompt" | "image" | "demo";
+export type SetSourceType = "prompt" | "image" | "demo" | "remix";
 export type SetStatus = "draft" | "locked";
 export type RunMode = "race" | "journey";
 

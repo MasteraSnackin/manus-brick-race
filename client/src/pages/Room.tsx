@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "wouter";
+import { Link, useLocation, useParams } from "wouter";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -28,7 +28,7 @@ import {
   setStats,
 } from "@shared/brick";
 import { trpc } from "@/lib/trpc";
-import { getPlayer } from "@/lib/identity";
+import { getPlayer, rememberOwnerToken } from "@/lib/identity";
 
 interface RoomDto {
   code: string;
@@ -97,6 +97,8 @@ export default function RoomPage() {
   const room = roomQuery.data as RoomDto | undefined;
   const player = getPlayer();
   const heartbeat = trpc.rooms.heartbeat.useMutation();
+  const remix = trpc.sets.remix.useMutation();
+  const [, navigate] = useLocation();
 
   useEffect(() => {
     if (!room || !player) return;
@@ -112,6 +114,22 @@ export default function RoomPage() {
     const interval = window.setInterval(send, 10_000);
     return () => window.clearInterval(interval);
   }, [room?.code, player?.id, player?.name]);
+
+  async function remixBuild() {
+    if (!room) return;
+    try {
+      const result = await remix.mutateAsync({
+        id: room.set.id,
+        inviteCode: room.code,
+        creatorName: player?.name ?? room.creatorName,
+      });
+      rememberOwnerToken(result.set.id, result.ownerToken);
+      toast.success("Remix created — this copy is yours to edit.");
+      navigate(`/studio/${result.set.id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't remix this build.");
+    }
+  }
 
   async function copyInviteLink() {
     if (!room) return;
@@ -224,6 +242,15 @@ export default function RoomPage() {
             >
               {copied ? <Link2 className="h-4 w-4 text-grass" /> : <Copy className="h-4 w-4" />}
               {copied ? "Copied" : "Copy invite link"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void remixBuild()}
+              disabled={remix.isPending}
+              className="btn-brick bg-sun text-sm text-ink disabled:opacity-60"
+            >
+              {remix.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+              Remix
             </button>
             <Link
               href={`/race/${room.set.id}?room=${room.code}`}

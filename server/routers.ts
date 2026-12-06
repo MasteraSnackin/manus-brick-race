@@ -429,6 +429,56 @@ export const appRouter = router({
         };
       }),
 
+    remix: publicProcedure
+      .input(
+        z.object({
+          id: z.string().min(1).max(24),
+          ownerToken: z.string().max(64).optional(),
+          inviteCode: z.string().trim().max(12).optional(),
+          creatorName: z.string().trim().max(40).optional(),
+          title: z.string().trim().max(60).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { set } = await loadSetForAccess(input.id, {
+          ownerToken: input.ownerToken,
+          inviteCode: input.inviteCode,
+        });
+        const store = await getStore();
+        const id = nanoid(12);
+        const ownerToken = nanoid(32);
+        const now = new Date();
+        const title = input.title?.trim() || `${set.title} remix`;
+        const chat: ChatMessage[] = [
+          {
+            role: "assistant",
+            text: `Remixed ${set.title} into your own studio copy. Ask for a change — try “more colour”, “taller”, “simpler” or “rainbow” — then lock it and invite friends.`,
+            at: now.toISOString(),
+          },
+        ];
+        await store.createSet({
+          id,
+          title,
+          sourceType: "remix",
+          prompt: set.prompt,
+          description: `A remix of ${set.title}. ${set.description}`,
+          data: set.data,
+          thumbnail: set.thumbnail,
+          accent: set.accent,
+          ownerTokenHash: hashToken(ownerToken),
+          ownerName: input.creatorName?.trim() || "You",
+          isDemo: false,
+          status: "draft",
+          revisionCount: 0,
+          chat,
+          createdAt: now,
+          updatedAt: now,
+        });
+        const created = await store.getSet(id);
+        if (!created) throw new Error("Remix disappeared after creation");
+        return { set: setDto(created, true), ownerToken };
+      }),
+
     lock: publicProcedure
       .input(
         z.object({

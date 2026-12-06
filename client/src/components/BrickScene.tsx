@@ -7,6 +7,7 @@ import {
   BrickSetData,
   colorHex,
 } from "@shared/brick";
+import { BrickFallback2D } from "./BrickFallback2D";
 
 interface SceneState {
   scene: THREE.Scene;
@@ -538,11 +539,15 @@ export function BrickScene({
     <div className={className ?? "h-full w-full"}>
       <div ref={containerRef} className="relative h-full w-full">
         {failed && (
-          <div className="flex h-full flex-col items-center justify-center gap-2 rounded-2xl bg-paper-deep/60 p-6 text-center text-sm text-muted-ink">
-            <p className="font-display text-lg font-bold text-ink">
-              3D preview unavailable
-            </p>
-            <p>Your browser blocked WebGL. The parts list and race still work.</p>
+          <div className="absolute inset-0 p-2">
+            <BrickFallback2D
+              data={data}
+              placedStepCount={placedStepCount}
+              activeStepIndex={activeStepIndex}
+              ghostBrickIds={ghostBrickIds}
+              onGhostBrickClick={onGhostBrickClick}
+              ariaLabel={ariaLabel}
+            />
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 # Manus Brick Race
 
-A friends-only, digital toy-brick building game. A creator turns a photo or a short prompt into a playable brick set, revises it in chat, locks it, and invites friends to race the build against a running timer. Finishers earn accuracy stars, and everyone in the room sees a shared leaderboard. After one finished race, a re-race includes a translucent ghost of the player's best run — or a friend's best run when you are in the same room. A first-visit practice overlay teaches the two-tap rhythm, the race pauses if you leave the tab, and a downloadable result card makes finishes easy to share.
+A friends-only, digital toy-brick building game. A creator turns a photo or a short prompt into a playable brick set, revises it in chat, locks it, and invites friends to race the build against a running timer. Finishers earn accuracy stars, and everyone in the room sees a shared leaderboard. After one finished race, a re-race includes a translucent ghost of the player's best run — or a friend's best run when you are in the same room. A first-visit practice overlay teaches the two-tap rhythm, the race pauses if you leave the tab, and a shareable result card (native Web Share or PNG download) makes finishes easy to pass on. Friends can remix a finished build into their own private studio copy.
 
 Manus Brick Race is an independent fan project. It is not affiliated with, sponsored by, or endorsed by the LEGO Group, and it does not claim any official licence. All builds are original digital voxel models.
 
@@ -44,13 +44,14 @@ The app seeds three locked demo sets (Orbit Rocket, Sunny Cottage, Pocket Heart)
 3. The studio shows the build with a step scrubber, step cards and the parts list. Use the chat panel to revise it: try “more red”, “make it taller”, “simpler”, “more detail”, “mirror it”, “add a base”, “rainbow”, or “make it blue”. Every revision returns a reply and updates the 3D view live.
 4. **Lock build** freezes the design so every racer assembles the same set. Locked sets cannot be revised.
 5. **Create invite room** on a locked set generates a six-character room code and an invite link (`/j/<CODE>`). Share either one. The creator key card can reopen the studio in another browser; keep it private.
+6. **Duplicate** in the studio (or **Remix** in a room) makes a fresh draft copy owned by you, with its own creator token. The copy can be revised, locked and given a new room; the original stays untouched. **CSV** in the steps/parts panel exports the parts list and step order for building offline.
 
 ### Friend: Open invite → Name → Race → Leaderboard
 
 1. Open the invite link, enter a builder name, and press **Join the race**.
 2. On a first visit, a short **practice overlay** walks through picking a part and placing it with no timer. Press **Start the race**. After a 3-2-1 countdown, the timer runs. Each step shows one correct colour; pick that card from the four-part tray (number keys 1–4 work too). A wrong card adds a miss and shakes. Then tap the glowing ghost bricks in the 3D view (or press **Place the brick** / Enter) to snap the whole step into place. The mobile layout keeps a sticky timer/step/stars strip above a shorter stage and a larger tray.
-3. Finish to see finish time, misses, accuracy percentage, and 1–3 accuracy stars. The result is saved to the room automatically; if saving fails, **Retry saving** keeps the result on screen. **Download result card** renders a 1080×1350 PNG locally in the browser. Leaving the tab mid-race pauses the clock with a Resume overlay; refreshing or closing warns first.
-4. **Race again** to retry, or open the room leaderboard. The room page polls every five seconds, shows who is currently **here** or **racing**, and offers **Start a rematch** once a time exists.
+3. Finish to see finish time, misses, accuracy percentage, 1–3 accuracy stars and a collapsible step-split breakdown (with ghost deltas when a ghost is active). The result is saved to the room automatically; if saving fails, **Retry saving** keeps the result on screen. **Share result card** opens native sharing where available or downloads a 1080×1350 PNG rendered locally. Leaving the tab mid-race pauses the clock with a Resume overlay; refreshing or closing warns first.
+4. **Race again** to retry, open the room leaderboard, or **Remix** the build into your own studio. The room page polls every five seconds, shows who is currently **here** or **racing**, and offers **Start a rematch** once a time exists.
 5. **Ghost re-race:** after one finished race, start another race on the same build. A translucent ghost of the player's best run appears as that run's recorded step times elapse, with a live ahead/behind delta and a "ghost finished" banner. In a room, pick any friend with a finish to race their ghost instead. Toggle the ghost on/off during the lobby or race. There is no ghost on the first run or in Journey mode.
 
 ### Journey mode
@@ -108,16 +109,16 @@ This is a complete, playable loop, not a production platform.
 - **Brand filter** — see above; always allows today and exists as the documented hook for future public sharing.
 - **Physical export** — not built. The model is a 1×1 voxel grid, not a legal brick layout with merged 2×4 parts, stability checks, or an LDraw/CSV export.
 
-Out of scope by design: public galleries, public share links for private sets, official-brand asset scraping, real-money features, and native mobile apps. The race is mobile-first for short sets, while desktop remains the primary building surface. Three.js loads lazily only when a 3D scene is needed; the renderer caps device pixel ratio at 2.
+Out of scope by design: public galleries, public share links for private sets, official-brand asset scraping, real-money features, and native mobile apps. The race is mobile-first for short sets, while desktop remains the primary building surface. Three.js loads lazily only when a 3D scene is needed; the renderer caps device pixel ratio at 2, and a lightweight isometric 2D fallback keeps the build playable when WebGL is unavailable.
 
 ## Architecture
 
 ```
 client/src/pages/          Home (capture + build pace + demos), Studio (preview/revise/lock/invite),
                            Race (lobby/practice/countdown/tray/ghost/finish), Join (invite), Room (leaderboard/presence)
-client/src/components/     BrickScene (Three.js), LazyBrickScene, PracticeRace, BrickIcon, Stars, HowToPlay, Header, Logo
-client/src/lib/            identity.ts (player + creator tokens), image.ts (downsample), resultCard.ts (PNG export), trpc.ts
-server/routers.ts          tRPC procedures: sets, rooms, runs
+client/src/components/     BrickScene (Three.js), BrickFallback2D, LazyBrickScene, PracticeRace, BrickIcon, Stars, HowToPlay, Header, Logo
+client/src/lib/            identity.ts (player + creator tokens), image.ts (downsample), resultCard.ts (PNG/share), exportBuild.ts (CSV), trpc.ts
+server/routers.ts          tRPC procedures: sets (create/remix/revise/lock), rooms, runs
 server/brick/              templates.ts, image.ts, build.ts, revision.ts, scoring.ts,
                            brandFilter.ts, seed.ts
 server/store*.ts           BrickStore interface; Drizzle/MySQL adapter; JSON-file fallback

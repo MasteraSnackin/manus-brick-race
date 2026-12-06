@@ -25,6 +25,7 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  Share2,
   Sparkles,
   Trophy,
   Users,
@@ -50,7 +51,7 @@ import {
   starsFromEvents,
   trayOptions,
 } from "@shared/brick";
-import { downloadResultCard } from "@/lib/resultCard";
+import { shareResultCard } from "@/lib/resultCard";
 import { trpc } from "@/lib/trpc";
 import {
   PlayerIdentity,
@@ -594,11 +595,11 @@ export default function RacePage() {
     setPaused(false);
   }
 
-  async function shareResultCard() {
+  async function handleShareResult() {
     if (!set) return;
     setSharingCard(true);
     try {
-      await downloadResultCard({
+      const outcome = await shareResultCard({
         title: set.title,
         playerName: player?.name ?? name,
         timeMs: finalTime,
@@ -610,7 +611,11 @@ export default function RacePage() {
         journey: isJourney,
         ghostTimeMs: ghost && ghostEnabled ? ghost.timeMs : null,
       });
-      toast.success("Result card downloaded — share it with your friends.");
+      toast.success(
+        outcome === "shared"
+          ? "Result shared."
+          : "Result card downloaded — share it with your friends."
+      );
     } catch (error) {
       toast.error(messageOf(error));
     } finally {
@@ -1311,6 +1316,39 @@ export default function RacePage() {
                 </div>
               </div>
 
+              {events.length ? (
+                <details className="mt-3 rounded-xl border-2 border-ink/15 bg-cream/60 p-3">
+                  <summary className="cursor-pointer font-mono text-[10px] font-bold uppercase tracking-wider text-muted-ink">
+                    Step splits{ghost && ghostEnabled && !isJourney ? " vs ghost" : ""}
+                  </summary>
+                  <div className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-1">
+                    {events.map((event, index) => {
+                      const split = event.t - (index > 0 ? events[index - 1].t : 0);
+                      const ghostEvent = ghost?.events[index];
+                      const ghostSplit = ghostEvent
+                        ? ghostEvent.t - (index > 0 ? (ghost?.events[index - 1]?.t ?? 0) : 0)
+                        : null;
+                      const delta = ghostSplit != null ? split - ghostSplit : null;
+                      return (
+                        <div
+                          key={`${event.step}-${index}`}
+                          className="flex items-center justify-between gap-2 font-mono text-[11px]"
+                        >
+                          <span className="text-muted-ink">Step {index + 1}</span>
+                          <span className="font-semibold">{formatTime(split)}</span>
+                          {delta != null ? (
+                            <span className={delta <= 0 ? "text-grass" : "text-brick"}>
+                              {delta <= 0 ? "−" : "+"}
+                              {formatTime(Math.abs(delta))}
+                            </span>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              ) : null}
+
               <div className="mt-4 min-h-[2.5rem]">
                 {submitState === "saving" ? (
                   <p className="flex items-center gap-2 text-sm text-muted-ink">
@@ -1388,12 +1426,12 @@ export default function RacePage() {
               <div className="mt-5 flex flex-col gap-2">
                 <button
                   type="button"
-                  onClick={() => void shareResultCard()}
+                  onClick={() => void handleShareResult()}
                   disabled={sharingCard}
                   className="btn-brick w-full justify-center bg-cream text-ink disabled:opacity-60"
                 >
-                  {sharingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                  {sharingCard ? "Drawing your card…" : "Download result card"}
+                  {sharingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
+                  {sharingCard ? "Drawing your card…" : "Share result card"}
                 </button>
                 <button
                   type="button"

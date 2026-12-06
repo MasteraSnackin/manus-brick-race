@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
@@ -34,6 +35,7 @@ import {
   colorLabel,
   LeaderboardEntry,
 } from "@shared/brick";
+import { downloadBuildCsv } from "@/lib/exportBuild";
 import { trpc } from "@/lib/trpc";
 import {
   ensurePlayer,
@@ -565,10 +567,27 @@ export default function Studio() {
     { enabled: Boolean(id), retry: false, refetchOnWindowFocus: false }
   );
   const set = query.data as StudioSetDto | undefined;
+  const remix = trpc.sets.remix.useMutation();
   const steps = set?.data.steps ?? [];
   const stepCount = steps.length;
   const effectivePreview = previewCount === null ? stepCount : Math.min(previewCount, stepCount);
   const activeStep = effectivePreview < stepCount ? effectivePreview : null;
+
+  async function handleRemix() {
+    if (!set) return;
+    try {
+      const result = await remix.mutateAsync({
+        id: set.id,
+        ownerToken: token ?? undefined,
+        creatorName: getCreatorName() || undefined,
+      });
+      rememberOwnerToken(result.set.id, result.ownerToken);
+      toast.success("Your remix is ready — this copy is yours.");
+      navigate(`/studio/${result.set.id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't remix this build.");
+    }
+  }
 
   const cacheSet = (next: StudioSetDto) => {
     utils.sets.get.setData({ id, ownerToken: token ?? undefined }, next as never);
@@ -650,6 +669,15 @@ export default function Studio() {
                   <Play className="h-4 w-4" /> Race this build
                 </Link>
               )}
+              <button
+                type="button"
+                onClick={() => void handleRemix()}
+                disabled={remix.isPending}
+                className="btn-brick btn-brick--ghost disabled:opacity-60"
+              >
+                {remix.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+                {set.canEdit ? "Duplicate" : "Remix this build"}
+              </button>
               {set.canEdit && set.status === "locked" && (
                 <a href="#invite" className="btn-brick btn-brick--ghost">
                   <Users className="h-4 w-4" /> Invite
@@ -773,6 +801,14 @@ export default function Studio() {
                   >
                     <BrickIcon color="yellow" variant="1x1" className="h-4 w-4" /> Parts (
                     {set.data.bricks.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBuildCsv(set.data, set.title)}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-muted-ink hover:bg-paper hover:text-ink"
+                    title="Download parts and steps as CSV"
+                  >
+                    <Download className="h-3.5 w-3.5" /> CSV
                   </button>
                 </div>
 
