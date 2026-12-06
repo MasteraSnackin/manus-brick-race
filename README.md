@@ -1,6 +1,6 @@
 # Manus Brick Race
 
-A friends-only, digital toy-brick building game. A creator turns a photo or a short prompt into a playable brick set, revises it in chat, locks it, and invites friends to race the build against a running timer. Finishers earn accuracy stars, and everyone in the room sees a shared leaderboard. After one finished race, a solo re-race includes a translucent ghost of the player's best run.
+A friends-only, digital toy-brick building game. A creator turns a photo or a short prompt into a playable brick set, revises it in chat, locks it, and invites friends to race the build against a running timer. Finishers earn accuracy stars, and everyone in the room sees a shared leaderboard. After one finished race, a re-race includes a translucent ghost of the player's best run — or a friend's best run when you are in the same room. A first-visit practice overlay teaches the two-tap rhythm, the race pauses if you leave the tab, and a downloadable result card makes finishes easy to share.
 
 Manus Brick Race is an independent fan project. It is not affiliated with, sponsored by, or endorsed by the LEGO Group, and it does not claim any official licence. All builds are original digital voxel models.
 
@@ -28,7 +28,7 @@ Useful commands:
 | `pnpm dev` | Express + Vite development server on `PORT` (default 3000) |
 | `pnpm build` / `pnpm start` | Production build and static/API server |
 | `pnpm check` | TypeScript type check |
-| `pnpm test` | Vitest unit tests (scoring, schema, generator, revisions, image mosaic, brand filter) |
+| `pnpm test` | Vitest unit tests (scoring, schema, generator and build pace, revisions, image mosaic, brand filter) |
 | `pnpm db:push` | Generate and apply Drizzle migrations |
 
 ### Demo path (no upload needed)
@@ -39,7 +39,7 @@ The app seeds three locked demo sets (Orbit Rocket, Sunny Cottage, Pocket Heart)
 
 ### Creator: Capture → Generate → Revise → Lock → Invite
 
-1. On the home page, pick **Upload a photo** (JPG, PNG or WebP, up to 8 MB) or **Type a prompt** (for example “a red rocket with blue fins”). Add an optional title and your builder name.
+1. On the home page, pick **Upload a photo** (JPG, PNG or WebP, up to 8 MB) or **Type a prompt** (for example “a red rocket with blue fins”). Choose a **Build pace** — Quick (6–8 steps), Standard (6–12) or Detailed (up to 16) — then add an optional title and your builder name.
 2. **Generate** creates a brick set: a 3D preview, an ordered step list, a parts list by colour, and a baseplate. Photos become an 8×8 stud mosaic; prompts match one of twelve voxel templates.
 3. The studio shows the build with a step scrubber, step cards and the parts list. Use the chat panel to revise it: try “more red”, “make it taller”, “simpler”, “more detail”, “mirror it”, “add a base”, “rainbow”, or “make it blue”. Every revision returns a reply and updates the 3D view live.
 4. **Lock build** freezes the design so every racer assembles the same set. Locked sets cannot be revised.
@@ -48,14 +48,14 @@ The app seeds three locked demo sets (Orbit Rocket, Sunny Cottage, Pocket Heart)
 ### Friend: Open invite → Name → Race → Leaderboard
 
 1. Open the invite link, enter a builder name, and press **Join the race**.
-2. Press **Start the race**. After a 3-2-1 countdown, the timer runs. Each step shows one correct colour; pick that card from the four-part tray. A wrong card adds a miss and shakes. Then tap the glowing ghost bricks in the 3D view (or press **Place the brick** / Enter) to snap the whole step into place.
-3. Finish to see finish time, misses, accuracy percentage, and 1–3 accuracy stars. The result is saved to the room automatically; if saving fails, **Retry saving** keeps the result on screen.
-4. **Race again** to retry, or open the room leaderboard. The room page polls every five seconds, so the creator and every invitee see new times without reloading.
-5. **Ghost re-race:** after one finished race, start another solo race on the same build. A translucent ghost of the player's best run appears as that run's recorded step times elapse, with a live ahead/behind delta. There is no ghost on the first run or in Journey mode.
+2. On a first visit, a short **practice overlay** walks through picking a part and placing it with no timer. Press **Start the race**. After a 3-2-1 countdown, the timer runs. Each step shows one correct colour; pick that card from the four-part tray (number keys 1–4 work too). A wrong card adds a miss and shakes. Then tap the glowing ghost bricks in the 3D view (or press **Place the brick** / Enter) to snap the whole step into place. The mobile layout keeps a sticky timer/step/stars strip above a shorter stage and a larger tray.
+3. Finish to see finish time, misses, accuracy percentage, and 1–3 accuracy stars. The result is saved to the room automatically; if saving fails, **Retry saving** keeps the result on screen. **Download result card** renders a 1080×1350 PNG locally in the browser. Leaving the tab mid-race pauses the clock with a Resume overlay; refreshing or closing warns first.
+4. **Race again** to retry, or open the room leaderboard. The room page polls every five seconds, shows who is currently **here** or **racing**, and offers **Start a rematch** once a time exists.
+5. **Ghost re-race:** after one finished race, start another race on the same build. A translucent ghost of the player's best run appears as that run's recorded step times elapse, with a live ahead/behind delta and a "ghost finished" banner. In a room, pick any friend with a finish to race their ghost instead. Toggle the ghost on/off during the lobby or race. There is no ghost on the first run or in Journey mode.
 
 ### Journey mode
 
-The lobby toggle switches to a calm completion: no visible clock during the build, no live star pressure, and a soft finish panel with no confetti, no finish time and no room rank. Journey finishes are stored and counted on the room page but are deliberately excluded from the race leaderboard.
+The lobby toggle switches to a calm completion: no visible clock during the build, no live star pressure, and a soft finish panel with no confetti, no finish time and no room rank. The tab-blur pause still applies. Journey finishes are stored and counted on the room page but are deliberately excluded from the race leaderboard.
 
 ## Scoring
 
@@ -87,6 +87,7 @@ Times are client-reported and only shape-validated. The auth and anti-cheat laye
 - `sets.revise` and `sets.lock` require the creator token — invitees can race a set but never change it.
 - `rooms.get` and `rooms.join` require a room code (3–12 characters; generated codes are six characters, and the seeded demo room is `DEMO`).
 - `runs.submit` requires the room code or a creator token, and the run must match the room's set.
+- `runs.best` normally reads the caller's own run; reading a friend's ghost requires a room code and verifies that the target is a member of that room.
 - The app sends `noindex` and a `Disallow: /` robots file. Invite codes are not listed anywhere.
 
 **Uploads are reduced, not stored.** The original photo never leaves the browser. The client downsamples it to an 8×8 colour grid plus a 360 px JPEG thumbnail; only those are sent to the server. There is no image file storage bucket or public asset URL for user uploads.
@@ -103,18 +104,19 @@ This is a complete, playable loop, not a production platform.
 - **Chat revision** — `server/brick/revision.ts` is a deterministic keyword engine, not an LLM. It handles colours, height, size, simplify/detail, symmetry, base changes and brightness, then falls back to a palette swap.
 - **Auth** — player identity is a random local ID plus a display name in `localStorage`. There are no passwords, OAuth accounts, or server sessions for players. Creator tokens and room codes are bearer secrets.
 - **Score integrity** — finish times and step events are client-reported. The server validates shape and ordering but cannot prove a human played fairly.
+- **Room presence** — the "here / racing" indicators use an in-memory heartbeat map with a 25-second TTL. They reset when the server restarts and are not shared across multiple server instances. Rooms do not expire yet, and the room page still polls every five seconds rather than using SSE.
 - **Brand filter** — see above; always allows today and exists as the documented hook for future public sharing.
 - **Physical export** — not built. The model is a 1×1 voxel grid, not a legal brick layout with merged 2×4 parts, stability checks, or an LDraw/CSV export.
 
-Out of scope by design: public galleries, public share links for private sets, official-brand asset scraping, real-money features, and native mobile apps. The race is mobile-usable for short sets, but desktop is the primary building surface.
+Out of scope by design: public galleries, public share links for private sets, official-brand asset scraping, real-money features, and native mobile apps. The race is mobile-first for short sets, while desktop remains the primary building surface. Three.js loads lazily only when a 3D scene is needed; the renderer caps device pixel ratio at 2.
 
 ## Architecture
 
 ```
-client/src/pages/          Home (capture + demos), Studio (preview/revise/lock/invite),
-                           Race (lobby/countdown/tray/ghost/finish), Join (invite), Room (leaderboard)
-client/src/components/     BrickScene (Three.js), BrickIcon, Stars, HowToPlay, Header, Logo
-client/src/lib/            identity.ts (player + creator tokens), image.ts (downsample), trpc.ts
+client/src/pages/          Home (capture + build pace + demos), Studio (preview/revise/lock/invite),
+                           Race (lobby/practice/countdown/tray/ghost/finish), Join (invite), Room (leaderboard/presence)
+client/src/components/     BrickScene (Three.js), LazyBrickScene, PracticeRace, BrickIcon, Stars, HowToPlay, Header, Logo
+client/src/lib/            identity.ts (player + creator tokens), image.ts (downsample), resultCard.ts (PNG export), trpc.ts
 server/routers.ts          tRPC procedures: sets, rooms, runs
 server/brick/              templates.ts, image.ts, build.ts, revision.ts, scoring.ts,
                            brandFilter.ts, seed.ts
@@ -134,10 +136,11 @@ Extension points for follow-up work:
 | Physical brick export | Merge the 1×1 voxels into legal brick sizes, add stability checks, and emit LDraw/CSV from `data.bricks` + `data.steps`. |
 | Real accounts | Replace localStorage identity and bearer tokens with server sessions/OAuth; migrate `ownerTokenHash` to ownership records. |
 | Cheat resistance | Move step timing server-side, add signed run tickets and rate limits. |
+| Live rooms | Add room expiry and SSE/WebSocket updates to replace the five-second poll and in-memory presence map. |
 
 ## Tests
 
-`pnpm test` covers the documented star thresholds, clean-step counting, run validation, leaderboard ordering and tiebreaks, brick-set schema checks, deterministic generation, image mosaic generation, revision behaviours (recolour, taller, mirror, simplify, fallback), and the brand-filter stub. `pnpm check` and `pnpm build` are the type and production build gates.
+`pnpm test` covers the documented star thresholds, clean-step counting, run validation, leaderboard ordering and tiebreaks, brick-set schema checks, deterministic generation, quick/standard/detailed step budgets, image mosaic generation, revision behaviours (recolour, taller, mirror, simplify, fallback), and the brand-filter stub. `pnpm check` and `pnpm build` are the type and production build gates.
 
 ## Licence and attribution
 

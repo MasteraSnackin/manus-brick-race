@@ -147,7 +147,8 @@ export function brickId(x: number, y: number, z: number): string {
  */
 export function buildSteps(
   bricks: Brick[],
-  preferredMax = MAX_BRICKS_PER_STEP
+  preferredMax = MAX_BRICKS_PER_STEP,
+  options: { maxSteps?: number; minSteps?: number; mergeLayers?: boolean } = {}
 ): BrickStep[] {
   const colorOrder = new Map(BRICK_COLOR_KEYS.map((c, i) => [c, i]));
   const sorted = [...bricks].sort((a, b) => {
@@ -161,7 +162,7 @@ export function buildSteps(
 
   const groups = new Map<string, Brick[]>();
   for (const brick of sorted) {
-    const key = `${brick.z}:${brick.color}`;
+    const key = options.mergeLayers ? brick.color : `${brick.z}:${brick.color}`;
     const list = groups.get(key);
     if (list) list.push(brick);
     else groups.set(key, [brick]);
@@ -186,16 +187,18 @@ export function buildSteps(
     return steps;
   };
 
-  let size = preferredMax;
+  const maxSteps = Math.max(6, Math.min(16, options.maxSteps ?? 16));
+  const minSteps = Math.max(3, Math.min(maxSteps, options.minSteps ?? 6));
+  let size = Math.max(2, preferredMax);
   let steps = chunk(size);
   // Large templates (a house with four wall layers) need bigger batches to
   // stay a short, playable race. A batch is still one colour, so the parts
   // tray stays a single clear choice per step.
-  while (steps.length > 16 && size < 24) {
+  while (steps.length > maxSteps && size < 40) {
     size += 1;
     steps = chunk(size);
   }
-  while (steps.length < 6 && size > 2) {
+  while (steps.length < minSteps && size > 2) {
     size -= 1;
     steps = chunk(size);
   }

@@ -19,6 +19,20 @@ export interface GeneratedSet {
   templateKey: string;
 }
 
+export type BuildComplexity = "quick" | "standard" | "detailed";
+
+export const COMPLEXITY_BATCH_TARGET: Record<BuildComplexity, number> = {
+  quick: 10,
+  standard: 5,
+  detailed: 3,
+};
+
+export const COMPLEXITY_MAX_STEPS: Record<BuildComplexity, number> = {
+  quick: 8,
+  standard: 12,
+  detailed: 16,
+};
+
 export function titleCase(value: string): string {
   return value
     .trim()
@@ -38,6 +52,8 @@ export function finalizeSet(
     baseplateColor?: BrickColor;
     baseplatePad?: number;
     maxPerStep?: number;
+    maxSteps?: number;
+    mergeLayers?: boolean;
   } = {}
 ): BrickSetData {
   if (bricks.length === 0) throw new Error("Cannot build an empty set");
@@ -52,17 +68,29 @@ export function finalizeSet(
     grid,
     baseplate,
     bricks,
-    steps: buildSteps(bricks, options.maxPerStep),
+    steps: buildSteps(bricks, options.maxPerStep, {
+      maxSteps: options.maxSteps,
+      mergeLayers: options.mergeLayers,
+    }),
     parts: buildParts(bricks),
   };
   assertValidSetData(data);
   return data;
 }
 
-export function generateFromPrompt(prompt: string, requestedTitle?: string): GeneratedSet {
+export function generateFromPrompt(
+  prompt: string,
+  requestedTitle?: string,
+  options: { complexity?: BuildComplexity } = {}
+): GeneratedSet {
   const template = pickTemplate(prompt);
   const bricks = buildTemplate(template);
-  const data = finalizeSet(bricks);
+  const complexity = options.complexity ?? "standard";
+  const data = finalizeSet(bricks, {
+    maxPerStep: COMPLEXITY_BATCH_TARGET[complexity],
+    maxSteps: COMPLEXITY_MAX_STEPS[complexity],
+    mergeLayers: complexity === "quick",
+  });
   const title = requestedTitle?.trim()
     ? titleCase(requestedTitle)
     : template.title;
@@ -77,10 +105,16 @@ export function generateFromPrompt(prompt: string, requestedTitle?: string): Gen
 
 export function generateFromImage(
   grid: ImageGrid,
-  requestedTitle?: string
+  requestedTitle?: string,
+  options: { complexity?: BuildComplexity } = {}
 ): GeneratedSet {
   const result = generateFromImageGrid(grid);
-  const data = finalizeSet(result.bricks);
+  const complexity = options.complexity ?? "standard";
+  const data = finalizeSet(result.bricks, {
+    maxPerStep: COMPLEXITY_BATCH_TARGET[complexity],
+    maxSteps: COMPLEXITY_MAX_STEPS[complexity],
+    mergeLayers: complexity === "quick",
+  });
   return {
     data,
     accent: result.accent,
@@ -96,6 +130,8 @@ export function refreshDerivedData(
   options: {
     baseplate?: BrickSetData["baseplate"];
     maxPerStep?: number;
+    maxSteps?: number;
+    mergeLayers?: boolean;
   } = {}
 ): BrickSetData {
   const bricks = [...data.bricks].sort(
@@ -117,7 +153,10 @@ export function refreshDerivedData(
         }
       : null,
     bricks,
-    steps: buildSteps(bricks, options.maxPerStep),
+    steps: buildSteps(bricks, options.maxPerStep, {
+      maxSteps: options.maxSteps,
+      mergeLayers: options.mergeLayers,
+    }),
     parts: buildParts(bricks),
   };
   assertValidSetData(next);

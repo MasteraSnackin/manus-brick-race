@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { toast } from "sonner";
 import {
@@ -17,7 +17,7 @@ import {
   Wind,
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { BrickScene } from "@/components/BrickScene";
+import { LazyBrickScene } from "@/components/LazyBrickScene";
 import { BrickIcon } from "@/components/BrickIcon";
 import { Stars } from "@/components/Stars";
 import {
@@ -38,6 +38,7 @@ interface RoomDto {
   members: Array<{ playerId: string; name: string; isCreator: boolean }>;
   leaderboard: LeaderboardEntry[];
   journeyFinishes: number;
+  activePlayers?: Array<{ playerId: string; name: string; status: "lobby" | "room" | "racing" }>;
   set: {
     id: string;
     title: string;
@@ -95,6 +96,22 @@ export default function RoomPage() {
 
   const room = roomQuery.data as RoomDto | undefined;
   const player = getPlayer();
+  const heartbeat = trpc.rooms.heartbeat.useMutation();
+
+  useEffect(() => {
+    if (!room || !player) return;
+    const send = () => {
+      heartbeat.mutate({
+        code: room.code,
+        playerId: player.id,
+        playerName: player.name,
+        status: "room",
+      });
+    };
+    send();
+    const interval = window.setInterval(send, 10_000);
+    return () => window.clearInterval(interval);
+  }, [room?.code, player?.id, player?.name]);
 
   async function copyInviteLink() {
     if (!room) return;
@@ -163,6 +180,10 @@ export default function RoomPage() {
 
   const stats = setStats(room.set.data);
   const leader = room.leaderboard[0];
+  const presenceById = new Map((room.activePlayers ?? []).map((entry) => [entry.playerId, entry]));
+  const racingNames = (room.activePlayers ?? [])
+    .filter((entry) => entry.status === "racing" && entry.playerId !== player?.id)
+    .map((entry) => entry.name);
 
   return (
     <div className="min-h-screen bg-paper pb-12">
@@ -208,7 +229,7 @@ export default function RoomPage() {
               href={`/race/${room.set.id}?room=${room.code}`}
               className="btn-brick bg-cobalt text-sm text-white"
             >
-              <Flag className="h-4 w-4" /> Race this build
+              <Flag className="h-4 w-4" /> {room.leaderboard.length ? "Start a rematch" : "Race this build"}
             </Link>
           </div>
         </div>
@@ -217,7 +238,7 @@ export default function RoomPage() {
           <div className="space-y-4">
             <div className="panel overflow-hidden">
               <div className="relative h-[320px] sm:h-[400px]">
-                <BrickScene
+                <LazyBrickScene
                   data={room.set.data}
                   placedStepCount={room.set.data.steps.length}
                   interactive
@@ -243,11 +264,20 @@ export default function RoomPage() {
             <div className="panel p-5">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-xl font-semibold">Builders</h2>
-                <span className="font-mono text-[11px] text-muted-ink">{room.members.length} JOINED</span>
+                <span className="font-mono text-[11px] text-muted-ink">
+                  {room.members.length} JOINED · {(room.activePlayers ?? []).length} HERE
+                </span>
               </div>
+              {racingNames.length ? (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-2.5 py-1 text-[11px] font-semibold">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-brick" />
+                  {racingNames.join(", ")} {racingNames.length === 1 ? "is" : "are"} racing now…
+                </p>
+              ) : null}
               <div className="mt-3 flex flex-wrap gap-2">
                 {room.members.map((member, index) => {
                   const isYou = member.playerId === player?.id;
+                  const presence = presenceById.get(member.playerId);
                   return (
                     <span
                       key={member.playerId}
@@ -265,6 +295,15 @@ export default function RoomPage() {
                       {member.name}
                       {member.isCreator ? <Crown className="h-3 w-3 text-ink" /> : null}
                       {isYou ? <span className="font-mono text-[9px] text-cobalt">YOU</span> : null}
+                      {presence ? (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase ${
+                            presence.status === "racing" ? "bg-sun text-ink" : "bg-grass text-white"
+                          }`}
+                        >
+                          {presence.status === "racing" ? "racing" : "here"}
+                        </span>
+                      ) : null}
                     </span>
                   );
                 })}

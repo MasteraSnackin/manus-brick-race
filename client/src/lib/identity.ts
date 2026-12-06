@@ -17,6 +17,7 @@ const PLAYER_KEY = "brickrace.player.v1";
 const OWNERS_KEY = "brickrace.owners.v1";
 const CREATOR_NAME_KEY = "brickrace.creatorName.v1";
 const HELP_KEY = "brickrace.seenHelp.v1";
+const PRACTICE_KEY = "brickrace.seenPractice.v1";
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -111,4 +112,12 @@ export function hasSeenHelp(): boolean {
 
 export function markHelpSeen(): void {
   write(HELP_KEY, true);
+}
+
+export function hasSeenPractice(): boolean {
+  return read<boolean>(PRACTICE_KEY, false);
+}
+
+export function markPracticeSeen(): void {
+  write(PRACTICE_KEY, true);
 }

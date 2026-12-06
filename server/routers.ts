@@ -145,6 +145,30 @@ function setSummary(set: SetRow) {
   };
 }
 
+const PRESENCE_TTL_MS = 25_000;
+type PresenceStatus = "lobby" | "room" | "racing";
+interface PresenceEntry {
+  playerId: string;
+  name: string;
+  status: PresenceStatus;
+  lastSeen: number;
+}
+const roomPresence = new Map<string, Map<string, PresenceEntry>>();
+
+function activePresence(code: string): Array<Omit<PresenceEntry, "lastSeen">> {
+  const now = Date.now();
+  const entries = roomPresence.get(code);
+  if (!entries) return [];
+  for (const [playerId, entry] of entries) {
+    if (now - entry.lastSeen > PRESENCE_TTL_MS) entries.delete(playerId);
+  }
+  if (entries.size === 0) {
+    roomPresence.delete(code);
+    return [];
+  }
+  return [...entries.values()].map(({ playerId, name, status }) => ({ playerId, name, status }));
+}
+
 function roomDto(
   room: RoomRow,
   set: SetRow,
@@ -178,6 +202,7 @@ function roomDto(
       room.creatorPlayerId
     ),
     journeyFinishes: runs.filter((run) => run.mode === "journey").length,
+    activePlayers: activePresence(room.code),
     set: setDto(set, canEdit),
   };
 }
@@ -247,6 +272,7 @@ export const appRouter = router({
             title: z.string().trim().max(60).optional(),
             thumbnail: thumbnailSchema.optional(),
             creatorName: z.string().trim().max(40).optional(),
+            complexity: z.enum(["quick", "standard", "detailed"]).optional(),
           })
           .refine(
             (input) =>
@@ -261,8 +287,12 @@ export const appRouter = router({
         try {
           generated =
             input.sourceType === "image" && input.image
-              ? generateFromImage(input.image, input.title)
-              : generateFromPrompt(input.prompt ?? "brick", input.title);
+              ? generateFromImage(input.image, input.title, {
+                  complexity: input.complexity,
+                })
+              : generateFromPrompt(input.prompt ?? "brick", input.title, {
+                  complexity: input.complexity,
+                });
         } catch (error) {
           console.error("[sets.create] generation failed", error);
           throw new TRPCError({
@@ -499,6 +529,36 @@ export const appRouter = router({
         return roomDto(room, set, members, runs);
       }),
 
+    heartbeat: publicProcedure
+      .input(
+        z.object({
+          code: z.string().trim().min(3).max(12),
+          playerId: playerIdSchema,
+          playerName: playerNameSchema,
+          status: z.enum(["lobby", "room", "racing"]).default("room"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const store = await getStore();
+        const room = await store.getRoomByCode(input.code);
+        if (!room) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That room no longer exists." });
+        }
+        await store.upsertMember(room.id, input.playerId, input.playerName);
+        let entries = roomPresence.get(room.code);
+        if (!entries) {
+          entries = new Map();
+          roomPresence.set(room.code, entries);
+        }
+        entries.set(input.playerId, {
+          playerId: input.playerId,
+          name: input.playerName,
+          status: input.status,
+          lastSeen: Date.now(),
+        });
+        return { ok: true as const, activePlayers: activePresence(room.code) };
+      }),
+
     join: publicProcedure
       .input(
         z.object({
@@ -654,6 +714,7 @@ export const appRouter = router({
         z.object({
           setId: z.string().min(1).max(24),
           playerId: playerIdSchema,
+          targetPlayerId: playerIdSchema.optional(),
           ownerToken: z.string().max(64).optional(),
           inviteCode: z.string().trim().max(12).optional(),
         })
@@ -664,7 +725,24 @@ export const appRouter = router({
           inviteCode: input.inviteCode,
         });
         const store = await getStore();
-        const runs = await store.getRunsBySetAndPlayer(set.id, input.playerId);
+        const targetPlayerId = input.targetPlayerId ?? input.playerId;
+        if (targetPlayerId !== input.playerId) {
+          if (!input.inviteCode) {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "Open a room invite to race a friend's ghost.",
+            });
+          }
+          const room = await store.getRoomByCode(input.inviteCode);
+          if (!room || room.setId !== set.id) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "That room doesn't match this build." });
+          }
+          const members = await store.getMembers(room.id);
+          if (!members.some((member) => member.playerId === targetPlayerId)) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "That builder isn't in this room." });
+          }
+        }
+        const runs = await store.getRunsBySetAndPlayer(set.id, targetPlayerId);
         const best = runs
           .filter((run) => run.mode === "race")
           .sort((a, b) => a.timeMs - b.timeMs)[0];
@@ -676,6 +754,7 @@ export const appRouter = router({
           misses: best.misses,
           events: best.events,
           createdAt: best.createdAt,
+          playerName: best.playerName,
         };
       }),
   }),

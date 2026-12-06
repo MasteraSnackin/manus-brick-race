@@ -50,6 +50,20 @@ export interface BrickSceneProps {
   ariaLabel?: string;
 }
 
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  });
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return reduced;
+}
+
 function easeOutBack(t: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
@@ -82,10 +96,12 @@ export function BrickScene({
   resetSignal = 0,
   ariaLabel = "Interactive 3D preview of the brick set",
 }: BrickSceneProps) {
+  const reducedMotion = usePrefersReducedMotion();
+  const allowAutoRotate = autoRotate && !reducedMotion;
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SceneState | null>(null);
-  const autoRotateRef = useRef(autoRotate);
-  autoRotateRef.current = autoRotate;
+  const autoRotateRef = useRef(allowAutoRotate);
+  autoRotateRef.current = allowAutoRotate;
   const [failed, setFailed] = useState(false);
   const propsRef = useRef({ placedStepCount, activeStepIndex, highlightColor, onGhostBrickClick });
   propsRef.current = { placedStepCount, activeStepIndex, highlightColor, onGhostBrickClick };
@@ -131,7 +147,7 @@ export function BrickScene({
     controls.minDistance = 5;
     controls.maxDistance = 46;
     controls.maxPolarAngle = Math.PI * 0.485;
-    controls.autoRotate = autoRotate;
+    controls.autoRotate = allowAutoRotate;
     controls.autoRotateSpeed = 0.55;
     controls.enabled = interactive;
 
@@ -510,8 +526,8 @@ export function BrickScene({
 
   // Keep autoRotate in sync.
   useEffect(() => {
-    if (sceneRef.current) sceneRef.current.controls.autoRotate = autoRotate;
-  }, [autoRotate]);
+    if (sceneRef.current) sceneRef.current.controls.autoRotate = allowAutoRotate;
+  }, [allowAutoRotate]);
 
   // Keep interaction in sync.
   useEffect(() => {

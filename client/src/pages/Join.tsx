@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { toast } from "sonner";
 import {
@@ -13,7 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { BrickScene } from "@/components/BrickScene";
+import { LazyBrickScene } from "@/components/LazyBrickScene";
 import { Stars } from "@/components/Stars";
 import {
   BrickColor,
@@ -58,6 +58,28 @@ export default function JoinPage() {
   const joinMutation = trpc.rooms.join.useMutation();
 
   const room = roomQuery.data as JoinRoom | undefined;
+
+  useEffect(() => {
+    if (!room) return;
+    const previousTitle = document.title;
+    const description = document.querySelector('meta[name="description"]');
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    const ogDescription = document.querySelector('meta[property="og:description"]');
+    const previousDescription = description?.getAttribute("content") ?? "";
+    const previousOgTitle = ogTitle?.getAttribute("content") ?? "";
+    const previousOgDescription = ogDescription?.getAttribute("content") ?? "";
+    const inviteDescription = `${room.set.title}: a private brick build. Add your name, race it and land on the friends leaderboard.`;
+    document.title = `Join ${room.creatorName}'s build — Manus Brick Race`;
+    description?.setAttribute("content", inviteDescription);
+    ogTitle?.setAttribute("content", `Join ${room.creatorName}'s build — Manus Brick Race`);
+    ogDescription?.setAttribute("content", inviteDescription);
+    return () => {
+      document.title = previousTitle;
+      description?.setAttribute("content", previousDescription);
+      ogTitle?.setAttribute("content", previousOgTitle);
+      ogDescription?.setAttribute("content", previousOgDescription);
+    };
+  }, [room?.code, room?.set.title, room?.creatorName]);
 
   async function join() {
     if (!room) return;
@@ -233,7 +255,7 @@ export default function JoinPage() {
           <div className="space-y-4">
             <div className="panel overflow-hidden">
               <div className="relative h-[300px] sm:h-[380px]">
-                <BrickScene
+                <LazyBrickScene
                   data={room.set.data}
                   placedStepCount={room.set.data.steps.length}
                   interactive

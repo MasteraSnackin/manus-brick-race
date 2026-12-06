@@ -11,7 +11,13 @@ import {
   RunEvent,
 } from "../../shared/brick";
 import { buildLeaderboard, validateRun } from "./scoring";
-import { finalizeSet, generateFromImage, generateFromPrompt, titleCase } from "./build";
+import {
+  COMPLEXITY_MAX_STEPS,
+  finalizeSet,
+  generateFromImage,
+  generateFromPrompt,
+  titleCase,
+} from "./build";
 import { generateFromImageGrid } from "./image";
 import { applyRevision } from "./revision";
 import { brandHeavyFilter } from "./brandFilter";
@@ -155,6 +161,19 @@ describe("procedural generator", () => {
     expect(first.data.bricks.length).toBeGreaterThan(0);
     expect(first.data.steps.every((step) => step.brickIds.length <= 24)).toBe(true);
     expect(first.accent).toBeTruthy();
+  });
+
+  it("honours quick, standard and detailed build pace", () => {
+    const quick = generateFromPrompt("a small rocket", undefined, { complexity: "quick" }).data;
+    const standard = generateFromPrompt("a small rocket", undefined, { complexity: "standard" }).data;
+    const detailed = generateFromPrompt("a small rocket", undefined, { complexity: "detailed" }).data;
+    expect(quick.steps.length).toBeLessThanOrEqual(standard.steps.length);
+    expect(standard.steps.length).toBeLessThanOrEqual(detailed.steps.length);
+    expect(quick.steps.length).toBeGreaterThanOrEqual(6);
+    expect(quick.steps.length).toBeLessThanOrEqual(COMPLEXITY_MAX_STEPS.quick);
+    expect(standard.steps.length).toBeLessThanOrEqual(COMPLEXITY_MAX_STEPS.standard);
+    expect(detailed.steps.length).toBeLessThanOrEqual(COMPLEXITY_MAX_STEPS.detailed);
+    expect(quick.steps.length).toBeLessThanOrEqual(detailed.steps.length);
   });
 
   it("falls back to a template for unknown prompts and honours titles", () => {

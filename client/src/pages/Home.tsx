@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { BrickScene } from "@/components/BrickScene";
+import { LazyBrickScene } from "@/components/LazyBrickScene";
 import { BrickIcon, BrickStack, ColorDots } from "@/components/BrickIcon";
 import { HowToPlay } from "@/components/HowToPlay";
 import { trpc } from "@/lib/trpc";
@@ -127,7 +127,7 @@ function Hero() {
           <div className="panel overflow-hidden">
             <div className="stage-glow relative h-[330px] sm:h-[410px]">
               {demo.data ? (
-                <BrickScene
+                <LazyBrickScene
                   data={demo.data.data}
                   autoRotate
                   interactive
@@ -222,6 +222,7 @@ function CreatorCard() {
   const [title, setTitle] = useState("");
   const [name, setName] = useState(() => getCreatorName());
   const [prepared, setPrepared] = useState<PreparedImage | null>(null);
+  const [complexity, setComplexity] = useState<"quick" | "standard" | "detailed">("standard");
   const [preparing, setPreparing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -262,6 +263,7 @@ function CreatorCard() {
         thumbnail: tab === "image" ? prepared?.thumbnail : undefined,
         title: title.trim() || undefined,
         creatorName,
+        complexity,
       },
       {
         onSuccess: (data) => {
@@ -418,6 +420,32 @@ function CreatorCard() {
             </p>
           </div>
         )}
+
+        <div>
+          <p className="label-kicker">Build pace</p>
+          <div className="mt-1.5 grid grid-cols-3 gap-2" role="group" aria-label="Build pace">
+            {[
+              { value: "quick", label: "Quick", hint: "6–8 steps" },
+              { value: "standard", label: "Standard", hint: "6–12 steps" },
+              { value: "detailed", label: "Detailed", hint: "up to 16" },
+            ].map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={complexity === option.value}
+                onClick={() => setComplexity(option.value as typeof complexity)}
+                className={`rounded-xl border-2 px-2 py-2 text-left transition ${
+                  complexity === option.value
+                    ? "border-ink bg-sun shadow-brick"
+                    : "border-ink/15 bg-paper hover:border-cobalt/50"
+                }`}
+              >
+                <span className="block text-xs font-bold">{option.label}</span>
+                <span className="block text-[10px] text-muted-ink">{option.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

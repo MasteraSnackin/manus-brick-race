@@ -1,5 +1,6 @@
 import {
   CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
   useEffect,
   useMemo,
   useRef,
@@ -12,6 +13,7 @@ import {
   ArrowRight,
   Check,
   Copy,
+  Download,
   Flag,
   Ghost,
   Hand,
@@ -19,6 +21,7 @@ import {
   Lock,
   Medal,
   MousePointerClick,
+  Pause,
   Play,
   RefreshCw,
   RotateCcw,
@@ -28,8 +31,9 @@ import {
   Wind,
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { BrickScene } from "@/components/BrickScene";
+import { LazyBrickScene } from "@/components/LazyBrickScene";
 import { BrickIcon } from "@/components/BrickIcon";
+import { PracticeRace } from "@/components/PracticeRace";
 import { Stars } from "@/components/Stars";
 import {
   BrickColor,
@@ -46,12 +50,15 @@ import {
   starsFromEvents,
   trayOptions,
 } from "@shared/brick";
+import { downloadResultCard } from "@/lib/resultCard";
 import { trpc } from "@/lib/trpc";
 import {
   PlayerIdentity,
   ensurePlayer,
   getOwnerToken,
   getPlayer,
+  hasSeenPractice,
+  markPracticeSeen,
 } from "@/lib/identity";
 
 interface RaceSet {
@@ -75,6 +82,7 @@ interface RaceRoom {
   members: Array<{ playerId: string; name: string; isCreator: boolean }>;
   leaderboard: LeaderboardEntry[];
   journeyFinishes: number;
+  activePlayers?: Array<{ playerId: string; name: string; status: "lobby" | "room" | "racing" }>;
   set: RaceSet;
 }
 
@@ -214,16 +222,25 @@ export default function RacePage() {
   const [resetSignal, setResetSignal] = useState(0);
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
   const [result, setResult] = useState<RaceResult | null>(null);
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const practiceAutoRef = useRef(false);
   const [ghost, setGhost] = useState<{
     id: string;
     timeMs: number;
     stars: number;
     misses: number;
     events: RunEvent[];
+    playerName?: string;
   } | null>(null);
+  const [ghostEnabled, setGhostEnabled] = useState(true);
+  const [ghostTarget, setGhostTarget] = useState<{ playerId: string; name: string } | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [sharingCard, setSharingCard] = useState(false);
 
   const startedAtRef = useRef(0);
+  const pausedAtRef = useRef(0);
   const wrongTimerRef = useRef<number | null>(null);
+  const finishTitleRef = useRef<HTMLHeadingElement | null>(null);
 
   const roomQuery = trpc.rooms.get.useQuery(
     { code: roomCode ?? "" },
@@ -251,7 +268,23 @@ export default function RacePage() {
     { enabled: !!set && !!player, retry: false, staleTime: 5_000 }
   );
 
+  const friendGhostQuery = trpc.runs.best.useQuery(
+    {
+      setId: set?.id ?? "",
+      playerId: player?.id ?? "00000000",
+      targetPlayerId: ghostTarget?.playerId,
+      ownerToken: ownerToken ?? undefined,
+      inviteCode: roomCode,
+    },
+    {
+      enabled: !!set && !!player && !!ghostTarget,
+      retry: false,
+      staleTime: 5_000,
+    }
+  );
+
   const joinMutation = trpc.rooms.join.useMutation();
+  const heartbeat = trpc.rooms.heartbeat.useMutation();
 
   const steps = set?.data.steps ?? [];
   const step = steps[stepIndex];
@@ -267,9 +300,9 @@ export default function RacePage() {
 
   const liveStars = computeLiveStars(events, misses, steps.length);
   const ghostCount = useMemo(() => {
-    if (!ghost || phase !== "racing") return 0;
+    if (!ghost || !ghostEnabled || phase !== "racing") return 0;
     return ghost.events.filter((event) => event.t <= elapsed).length;
-  }, [ghost, elapsed, phase]);
+  }, [ghost, ghostEnabled, elapsed, phase]);
   const ghostBrickIds = useMemo(() => {
     if (!set || ghostCount === 0) return [];
     const ids: string[] = [];
@@ -281,9 +314,14 @@ export default function RacePage() {
 
   const ghostSplit = ghost?.events[stepIndex - 1]?.t ?? null;
   const ghostDelta = ghostSplit != null ? elapsed - ghostSplit : null;
+  const ghostFinished = !!ghost && ghostEnabled && phase === "racing" && elapsed >= ghost.timeMs;
+  const friendGhosts = room
+    ? room.leaderboard.filter((entry) => entry.playerId !== player?.id).slice(0, 4)
+    : [];
+  const ghostPreview = ghostTarget ? friendGhostQuery.data : ghostQuery.data;
 
   useEffect(() => {
-    if (phase !== "countdown") return;
+    if (phase !== "countdown" || paused) return;
     if (countdown > 0) {
       const timer = window.setTimeout(() => setCountdown((value) => value - 1), 700);
       return () => window.clearTimeout(timer);
@@ -294,21 +332,72 @@ export default function RacePage() {
       setPhase("racing");
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [phase, countdown]);
+  }, [phase, countdown, paused]);
 
   useEffect(() => {
-    if (phase !== "racing") return;
+    if (phase !== "racing" || paused) return;
     const interval = window.setInterval(() => {
       setElapsed(performance.now() - startedAtRef.current);
     }, 80);
     return () => window.clearInterval(interval);
-  }, [phase]);
+  }, [phase, paused]);
 
   useEffect(() => {
     return () => {
       if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!set || practiceAutoRef.current) return;
+    practiceAutoRef.current = true;
+    if (!hasSeenPractice()) setPracticeOpen(true);
+  }, [set]);
+
+  useEffect(() => {
+    if (phase !== "finished") return;
+    window.setTimeout(() => finishTitleRef.current?.focus(), 30);
+  }, [phase]);
+
+  useEffect(() => {
+    const active = phase === "racing" || phase === "countdown";
+    if (!active) return;
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!roomCode || !player) return;
+    const isRacing = phase === "racing" || phase === "countdown";
+    const send = (status: "lobby" | "racing") => {
+      heartbeat.mutate({
+        code: roomCode,
+        playerId: player.id,
+        playerName: player.name,
+        status,
+      });
+    };
+    send(isRacing ? "racing" : "lobby");
+    if (!isRacing) return;
+    const interval = window.setInterval(() => send("racing"), 10_000);
+    return () => window.clearInterval(interval);
+  }, [roomCode, player?.id, player?.name, phase]);
+
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (!document.hidden) return;
+      if (phase !== "racing" && phase !== "countdown") return;
+      if (paused) return;
+      pausedAtRef.current = performance.now();
+      setPaused(true);
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [phase, paused]);
 
   const submitMutation = trpc.runs.submit.useMutation({
     onMutate: () => setSubmitState("saving"),
@@ -357,13 +446,14 @@ export default function RacePage() {
   }
 
   function placeStep() {
-    if (phase !== "racing" || !set || !step) return;
+    if (phase !== "racing" || paused || !set || !step) return;
     if (selectedColor !== step.color) {
       setNote("Pick the matching part from the tray first.");
       return;
     }
     const time = Math.round(performance.now() - startedAtRef.current);
     const nextEvents = [...events, { step: step.index, t: time, misses }];
+    if ("vibrate" in navigator) navigator.vibrate(12);
     setEvents(nextEvents);
     if (stepIndex + 1 >= steps.length) {
       finishRace(nextEvents, time);
@@ -376,12 +466,25 @@ export default function RacePage() {
 
   const placeRef = useRef(placeStep);
   placeRef.current = placeStep;
+  const chooseRef = useRef(chooseColor);
+  chooseRef.current = chooseColor;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Enter") return;
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "BUTTON", "A"].includes(target.tagName)) return;
+      if (target && ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (/^[1-4]$/.test(event.key)) {
+        const color = optionsRef.current[Number(event.key) - 1];
+        if (color) {
+          event.preventDefault();
+          chooseRef.current(color);
+        }
+        return;
+      }
+      if (event.key !== "Enter") return;
       event.preventDefault();
       placeRef.current();
     }
@@ -409,6 +512,7 @@ export default function RacePage() {
           best = (await utils.runs.best.fetch({
             setId: set.id,
             playerId: identity.id,
+            targetPlayerId: ghostTarget?.playerId,
             ownerToken: ownerToken ?? undefined,
             inviteCode: roomCode,
           })) as typeof ghost;
@@ -416,7 +520,11 @@ export default function RacePage() {
           best = null;
         }
       }
-      setGhost(best);
+      setGhost(best ? { ...best, playerName: ghostTarget?.name ?? "Your ghost" } : null);
+      if (ghostTarget && !best) {
+        toast.info(`${ghostTarget.name} hasn't finished a race yet — racing without a ghost.`);
+      }
+      setPaused(false);
       setStepIndex(0);
       setMisses(0);
       setSelectedColor(null);
@@ -439,14 +547,16 @@ export default function RacePage() {
   }
 
   function chooseColor(color: BrickColor) {
-    if (phase !== "racing" || !step) return;
+    if (phase !== "racing" || paused || !step) return;
     if (color === step.color) {
+      if ("vibrate" in navigator) navigator.vibrate(8);
       setSelectedColor(color);
       setWrongColor(null);
       setNote(`Now place the ${colorLabel(color).toLowerCase()} part.`);
       return;
     }
     setMisses((value) => value + 1);
+    if ("vibrate" in navigator) navigator.vibrate([28, 40, 28]);
     setWrongColor(color);
     setNote(`Not this one — the ${colorLabel(color).toLowerCase()} part doesn't go here.`);
     if (wrongTimerRef.current) window.clearTimeout(wrongTimerRef.current);
@@ -466,8 +576,59 @@ export default function RacePage() {
     setResult(null);
     setSubmitState("idle");
     setGhost(null);
+    setPaused(false);
     setRunId(newRunId());
     if (roomCode) void utils.rooms.get.invalidate({ code: roomCode });
+  }
+
+  function resumeRace() {
+    if (paused && phase === "racing" && startedAtRef.current > 0) {
+      startedAtRef.current += performance.now() - pausedAtRef.current;
+    }
+    setPaused(false);
+  }
+
+  async function shareResultCard() {
+    if (!set) return;
+    setSharingCard(true);
+    try {
+      await downloadResultCard({
+        title: set.title,
+        playerName: player?.name ?? name,
+        timeMs: finalTime,
+        stars: finishedStars,
+        misses,
+        steps: steps.length,
+        pieces: stats.pieces,
+        roomCode,
+        journey: isJourney,
+        ghostTimeMs: ghost && ghostEnabled ? ghost.timeMs : null,
+      });
+      toast.success("Result card downloaded — share it with your friends.");
+    } catch (error) {
+      toast.error(messageOf(error));
+    } finally {
+      setSharingCard(false);
+    }
+  }
+
+  function trapFinishFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   async function copyInvite() {
@@ -552,10 +713,53 @@ export default function RacePage() {
           </p>
         </div>
 
+        {(phase === "racing" || phase === "countdown") ? (
+          <div className="sticky top-0 z-30 -mx-4 mb-3 flex items-center justify-between gap-2 border-y-2 border-ink/15 bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
+            <div>
+              <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-ink">
+                {isJourney ? "Journey" : "Time"}
+              </p>
+              <p className={`font-mono text-xl font-bold leading-tight ${isJourney ? "text-grass" : "text-ink"}`}>
+                {isJourney ? "NO CLOCK" : formatClock(elapsed)}
+              </p>
+            </div>
+            <div className="text-center">
+              <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-ink">Step</p>
+              <p className="font-mono text-sm font-bold">
+                {Math.min(stepIndex + 1, steps.length)}/{steps.length}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-ink">
+                {isJourney ? "Done" : "Stars"}
+              </p>
+              {isJourney ? (
+                <p className="font-mono text-sm font-bold text-grass">{Math.round(progress * 100)}%</p>
+              ) : (
+                <Stars value={liveStars} size="sm" />
+              )}
+            </div>
+            {ghost ? (
+              <button
+                type="button"
+                onClick={() => setGhostEnabled((value) => !value)}
+                aria-pressed={ghostEnabled}
+                className={`grid h-11 min-w-11 place-items-center rounded-xl border-2 border-ink px-2 ${
+                  ghostEnabled ? "bg-cobalt text-white" : "bg-cream text-ink"
+                }`}
+                title={ghostEnabled ? "Turn ghost off" : "Turn ghost on"}
+              >
+                <Ghost className="h-4 w-4" />
+                <span className="sr-only">{ghostEnabled ? "Ghost on" : "Ghost off"}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)]">
           <section className="panel overflow-hidden">
-            <div className="relative h-[330px] sm:h-[420px] lg:h-[560px]">
-              <BrickScene
+            <div className="relative h-[260px] sm:h-[380px] lg:h-[540px]">
+              <LazyBrickScene
                 data={set.data}
                 placedStepCount={phase === "lobby" ? steps.length : stepIndex}
                 activeStepIndex={phase === "racing" ? stepIndex : null}
@@ -581,15 +785,28 @@ export default function RacePage() {
 
               {phase === "racing" || phase === "countdown" ? (
                 <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
-                  <span className="rounded-full border-2 border-ink bg-paper/95 px-3 py-1.5 font-mono text-xs font-semibold">
+                  <span className="hidden rounded-full border-2 border-ink bg-paper/95 px-3 py-1.5 font-mono text-xs font-semibold sm:inline-flex">
                     STEP {Math.min(stepIndex + 1, steps.length)}/{steps.length}
                   </span>
                   <div className="flex items-center gap-2">
                     {ghost ? (
-                      <span className="hidden items-center gap-1.5 rounded-full border-2 border-ink bg-cobalt px-3 py-1.5 font-mono text-xs font-semibold text-white sm:inline-flex">
-                        <Ghost className="h-3.5 w-3.5" />
-                        GHOST {formatTime(ghost.timeMs)}
-                      </span>
+                      <>
+                        <span className="hidden items-center gap-1.5 rounded-full border-2 border-ink bg-cobalt px-3 py-1.5 font-mono text-xs font-semibold text-white sm:inline-flex">
+                          <Ghost className="h-3.5 w-3.5" />
+                          GHOST {formatTime(ghost.timeMs)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setGhostEnabled((value) => !value)}
+                          aria-pressed={ghostEnabled}
+                          className={`inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-2.5 py-1.5 font-mono text-[11px] font-semibold ${
+                            ghostEnabled ? "bg-cobalt text-white" : "bg-paper text-ink"
+                          }`}
+                        >
+                          <Ghost className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">{ghostEnabled ? "Ghost on" : "Ghost off"}</span>
+                        </button>
+                      </>
                     ) : null}
                     <button
                       type="button"
@@ -620,6 +837,34 @@ export default function RacePage() {
                       Tap the glowing bricks when you've picked the right part.
                     </p>
                   </div>
+                </div>
+              ) : null}
+
+              {paused ? (
+                <div className="absolute inset-0 z-20 grid place-items-center bg-paper/85 p-4 backdrop-blur-sm">
+                  <div className="panel w-full max-w-xs p-5 text-center">
+                    <span className="mx-auto grid h-12 w-12 place-items-center rounded-xl border-[3px] border-ink bg-sun shadow-brick">
+                      <Pause className="h-5 w-5" />
+                    </span>
+                    <h2 className="mt-3 font-display text-2xl font-bold">Race paused</h2>
+                    <p className="mt-1 text-xs text-muted-ink">
+                      The clock stopped when you left the tab. Resume when you're ready.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={resumeRace}
+                      className="btn-brick mt-4 w-full justify-center bg-cobalt text-white"
+                    >
+                      <Play className="h-4 w-4" /> Resume race
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {ghostFinished ? (
+                <div className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-xl border-2 border-ink bg-sun px-3 py-2 text-xs font-semibold shadow-brick">
+                  <Ghost className="h-3.5 w-3.5" />
+                  {ghost?.playerName ?? "Your ghost"} finished — keep going!
                 </div>
               ) : null}
 
@@ -702,17 +947,68 @@ export default function RacePage() {
 
                 <div className="mt-5 rounded-xl border-2 border-dashed border-ink/30 bg-cream/70 p-3 text-xs text-muted-ink">
                   {mode === "race" ? (
-                    ghostQuery.data ? (
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <Ghost className="h-4 w-4 text-cobalt" /> Your best ghost:{" "}
-                        <strong className="text-ink">{formatTime(ghostQuery.data.timeMs)}</strong>
-                        <Stars value={ghostQuery.data.stars} size="sm" />
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1.5">
-                        <Ghost className="h-4 w-4 text-cobalt" /> First race on this build — no ghost yet. Finish once to unlock it.
-                      </span>
-                    )
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <Ghost className="h-4 w-4 text-cobalt" />
+                          {ghostTarget ? `${ghostTarget.name}'s ghost:` : "Your best ghost:"}{" "}
+                          {ghostPreview ? (
+                            <>
+                              <strong className="text-ink">{formatTime(ghostPreview.timeMs)}</strong>
+                              <Stars value={ghostPreview.stars} size="sm" />
+                            </>
+                          ) : ghostTarget && friendGhostQuery.isLoading ? (
+                            <span>loading…</span>
+                          ) : (
+                            <span>no finished race yet</span>
+                          )}
+                        </span>
+                        {ghostPreview ? (
+                          <button
+                            type="button"
+                            onClick={() => setGhostEnabled((value) => !value)}
+                            aria-pressed={ghostEnabled}
+                            className={`shrink-0 rounded-full border-2 border-ink px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                              ghostEnabled ? "bg-cobalt text-white" : "bg-paper text-ink"
+                            }`}
+                          >
+                            {ghostEnabled ? "On" : "Off"}
+                          </button>
+                        ) : null}
+                      </div>
+                      {friendGhosts.length ? (
+                        <div className="mt-2.5 border-t-2 border-dashed border-ink/15 pt-2">
+                          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-muted-ink">
+                            Race a friend's ghost
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setGhostTarget(null)}
+                              aria-pressed={!ghostTarget}
+                              className={`rounded-full border-2 border-ink px-2 py-1 text-[10px] font-semibold ${
+                                !ghostTarget ? "bg-cobalt text-white" : "bg-paper text-ink"
+                              }`}
+                            >
+                              Mine
+                            </button>
+                            {friendGhosts.map((entry) => (
+                              <button
+                                key={entry.playerId}
+                                type="button"
+                                onClick={() => setGhostTarget({ playerId: entry.playerId, name: entry.playerName })}
+                                aria-pressed={ghostTarget?.playerId === entry.playerId}
+                                className={`rounded-full border-2 border-ink px-2 py-1 text-[10px] font-semibold ${
+                                  ghostTarget?.playerId === entry.playerId ? "bg-cobalt text-white" : "bg-paper text-ink"
+                                }`}
+                              >
+                                {entry.playerName} · {formatTime(entry.timeMs)}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </>
                   ) : (
                     <span className="flex items-center gap-1.5">
                       <Wind className="h-4 w-4 text-grass" /> Journey mode hides the clock. Your finish is saved quietly and kept off the race board.
@@ -729,6 +1025,13 @@ export default function RacePage() {
                   {starting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
                   {starting ? "Joining room…" : mode === "race" ? "Start the race" : "Begin the journey"}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPracticeOpen(true)}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 text-xs font-semibold text-muted-ink hover:text-cobalt"
+                >
+                  <Hand className="h-3.5 w-3.5" /> First time? Practice the two taps (60 seconds)
+                </button>
 
                 <div className="mt-4 space-y-2 text-xs text-muted-ink">
                   <p className="flex items-start gap-2">
@@ -738,6 +1041,9 @@ export default function RacePage() {
                   <p className="flex items-start gap-2">
                     <Hand className="mt-0.5 h-4 w-4 shrink-0 text-cobalt" />
                     Drag to orbit. Every wrong part adds a miss and lowers your stars.
+                  </p>
+                  <p className="font-mono text-[10px] uppercase tracking-wide text-muted-ink/80">
+                    Keys 1–4 pick · Enter places · tab away pauses
                   </p>
                 </div>
 
@@ -818,7 +1124,7 @@ export default function RacePage() {
                   </p>
                 </div>
 
-                <div className="panel p-4 sm:p-5">
+                <div className="panel sticky bottom-2 z-20 p-4 sm:p-5 lg:static">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-xl font-semibold">Pick the part</h2>
                     <span className="rounded-full border-2 border-ink bg-cream px-2.5 py-0.5 font-mono text-[11px] font-semibold">
@@ -830,7 +1136,7 @@ export default function RacePage() {
                   </p>
 
                   <div className="mt-3 grid grid-cols-2 gap-2.5">
-                    {options.map((color) => {
+                    {options.map((color, index) => {
                       const isCorrect = color === step.color;
                       const isSelected = selectedColor === color;
                       return (
@@ -838,18 +1144,19 @@ export default function RacePage() {
                           key={color}
                           type="button"
                           aria-pressed={isSelected}
+                          aria-label={`Option ${index + 1}: ${colorLabel(color)}`}
                           onClick={() => chooseColor(color)}
-                          className={`part-card relative flex items-center gap-2.5 px-3 py-3 text-left transition ${
+                          className={`part-card relative flex min-h-[64px] items-center gap-2.5 px-3 py-3.5 text-left transition ${
                             isSelected ? "part-card--correct" : ""
                           } ${wrongColor === color ? "animate-shake border-brick bg-brick/10" : ""}`}
                         >
-                          <BrickIcon color={color} variant="1x1" className="h-9 w-9 shrink-0" />
+                          <BrickIcon color={color} variant="1x1" className="h-10 w-10 shrink-0" />
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-semibold capitalize">
                               {colorLabel(color)}
                             </span>
                             <span className="block font-mono text-[10px] uppercase tracking-wide text-muted-ink">
-                              1 × 1
+                              1 × 1 · KEY {index + 1}
                             </span>
                           </span>
                           {isSelected ? (
@@ -871,14 +1178,17 @@ export default function RacePage() {
                     type="button"
                     onClick={placeStep}
                     disabled={selectedColor !== step.color}
-                    className="btn-brick mt-3 w-full justify-center bg-cobalt text-white disabled:cursor-not-allowed disabled:opacity-45"
+                    className="btn-brick mt-3 w-full justify-center bg-cobalt py-3.5 text-base text-white disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Sparkles className="h-4 w-4" />
                     Place {step.brickIds.length === 1 ? "the brick" : `${step.brickIds.length} bricks`}
                   </button>
 
-                  <p className={`mt-2 min-h-[1.25rem] text-xs ${wrongColor ? "font-semibold text-brick" : "text-muted-ink"}`}>
-                    {note || "Tip: tap the glowing bricks in the 3D view, or press Enter."}
+                  <p
+                    aria-live="polite"
+                    className={`mt-2 min-h-[1.25rem] text-xs ${wrongColor ? "font-semibold text-brick" : "text-muted-ink"}`}
+                  >
+                    {note || "Tap the glowing bricks in the 3D view, or press 1–4 then Enter."}
                   </p>
                 </div>
               </>
@@ -887,8 +1197,24 @@ export default function RacePage() {
         </div>
       </main>
 
+      <PracticeRace
+        data={set.data}
+        open={practiceOpen}
+        onOpenChange={setPracticeOpen}
+        onComplete={() => {
+          markPracticeSeen();
+          toast.success("Practice done — start the real race when you're ready.");
+        }}
+      />
+
       {phase === "finished" ? (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="finish-title"
+          onKeyDown={trapFinishFocus}
+          className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm"
+        >
           <div className="relative w-full max-w-lg animate-pop overflow-hidden rounded-[2rem] border-[3px] border-ink bg-paper p-6 shadow-brick sm:p-8">
             {!isJourney ? <Confetti /> : null}
             <div className="relative">
@@ -904,7 +1230,12 @@ export default function RacePage() {
                 <span className="font-mono text-[11px] text-muted-ink">{set.title}</span>
               </div>
 
-              <h2 className="mt-4 font-display text-4xl font-bold leading-tight">
+              <h2
+                id="finish-title"
+                ref={finishTitleRef}
+                tabIndex={-1}
+                className="mt-4 font-display text-4xl font-bold leading-tight outline-none"
+              >
                 {isJourney ? "You took your time." : "Built it!"}
               </h2>
               <p className="mt-1 text-sm text-muted-ink">
@@ -943,6 +1274,21 @@ export default function RacePage() {
                   </p>
                 </div>
               </div>
+
+              {!isJourney && ghost && ghostEnabled ? (
+                <p
+                  className={`mt-2 flex items-center justify-center gap-1.5 text-center text-xs font-semibold ${
+                    finalTime <= ghost.timeMs ? "text-grass" : "text-muted-ink"
+                  }`}
+                >
+                  <Ghost className="h-3.5 w-3.5" />
+                  {finalTime === ghost.timeMs
+                    ? `Dead heat with ${ghost.playerName ?? "your ghost"}.`
+                    : finalTime < ghost.timeMs
+                      ? `You beat ${ghost.playerName ?? "your ghost"} by ${formatTime(ghost.timeMs - finalTime)}.`
+                      : `${ghost.playerName ?? "Your ghost"} won by ${formatTime(finalTime - ghost.timeMs)}.`}
+                </p>
+              ) : null}
 
               <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl border-2 border-ink/15 bg-paper-deep/60 px-2 py-2">
@@ -1034,6 +1380,15 @@ export default function RacePage() {
               ) : null}
 
               <div className="mt-5 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => void shareResultCard()}
+                  disabled={sharingCard}
+                  className="btn-brick w-full justify-center bg-cream text-ink disabled:opacity-60"
+                >
+                  {sharingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  {sharingCard ? "Drawing your card…" : "Download result card"}
+                </button>
                 <button
                   type="button"
                   onClick={backToLobby}

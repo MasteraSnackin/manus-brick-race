@@ -377,6 +377,11 @@
     box-shadow: 0 2px 0 rgba(23, 23, 31, 0.12);
   }
 
+  .part-card:focus-visible {
+    outline: 3px solid var(--cobalt);
+    outline-offset: 2px;
+  }
+
   .part-card--correct {
     border-color: var(--grass);
     background: #effaf2;
@@ -533,6 +538,9 @@
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .confetti-piece {
+    display: none;
   }
   *,
   *::before,

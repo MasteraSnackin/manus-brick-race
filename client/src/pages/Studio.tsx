@@ -24,7 +24,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { Header } from "@/components/Header";
-import { BrickScene } from "@/components/BrickScene";
+import { LazyBrickScene } from "@/components/LazyBrickScene";
 import { BrickIcon } from "@/components/BrickIcon";
 import {
   BRICK_PALETTE,
@@ -667,7 +667,7 @@ export default function Studio() {
             <div className="min-w-0 space-y-4">
               <div className="panel overflow-hidden">
                 <div className="stage-glow relative h-[360px] sm:h-[460px] lg:h-[540px]">
-                  <BrickScene
+                  <LazyBrickScene
                     data={set.data}
                     placedStepCount={effectivePreview}
                     activeStepIndex={activeStep}
